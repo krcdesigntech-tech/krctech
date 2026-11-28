@@ -6,6 +6,8 @@ import { generateStream, type LlmMessage } from '@/lib/llm/openrouter'
 import { parseLegalQuery } from '@/lib/law/query-parser'
 import { resolveCanonicalName } from '@/lib/law/name-canonicalizer'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { retrievalMode } from '@/lib/retrieval/keyword-core'
+import { planSearch, searchLawChunks, searchDocumentChunks } from '@/lib/retrieval/keyword-search'
 
 export const maxDuration = 60
 
@@ -99,58 +101,79 @@ export async function POST(request: NextRequest) {
   }
   const q = question.trim().slice(0, 2000)
 
-  // 1) 질문 임베딩 + 법령명/조문 파싱
-  let queryEmbedding: number[]
-  try {
-    queryEmbedding = await embedQuery(q)
-  } catch (e) {
-    return NextResponse.json(
-      { error: `임베딩 오류: ${(e as Error).message}` },
-      { status: 502 }
-    )
-  }
   const parsed = parseLegalQuery(q)
-
-  // 2) 하이브리드 법령 조문 검색 (법령명은 학습된 별칭(law_aliases)으로 정식명 확장)
   const service = await createServiceClient()
-  const lawNameFilter = parsed.lawName
-    ? await resolveCanonicalName(service, parsed.lawName)
-    : null
-  const { data, error } = await service.rpc('match_law_chunks', {
-    query_embedding: queryEmbedding,
-    match_count: 12,
-    query_text: q,
-    law_name_filter: lawNameFilter,
-    article_filter: parsed.articleRef,
-  })
-  if (error) {
-    return NextResponse.json({ error: `법령 검색 오류: ${error.message}` }, { status: 500 })
-  }
-
-  // 법령명·조문을 직접 지정한 질문은 검색 결과를 그대로 쓰고, 그렇지 않으면 유사도 하한을 넘는 것만
-  // 근거로 쓴다(문서에 대한 질문에 무관한 법령이 근거로 붙는 것을 막는다).
-  const explicitLaw = !!lawNameFilter || !!parsed.articleRef
-  const matches = ((data || []) as LawMatch[])
-    .filter((m) => explicitLaw || m.similarity >= LAW_MIN_SIMILARITY)
-    .slice(0, LAW_MAX_SOURCES)
-
-  // 2-b) 문서 검색: 공용 자료 전체 + 로그인한 본인의 만료 전 개인 문서.
-  //      함수는 service_role 전용이고 viewer_id 는 항상 검증된 로그인 사용자 id 다.
-  //      실패(예: DB 미업데이트)해도 법령만으로 답변을 계속한다.
+  const mode = retrievalMode()
+  let matches: LawMatch[] = []
   let docMatches: DocMatch[] = []
-  try {
-    const { data: docData, error: docError } = await createAdminClient().rpc(
-      'match_document_chunks_scoped',
-      {
-        query_embedding: queryEmbedding,
-        match_threshold: DOC_MIN_SIMILARITY,
-        match_count: DOC_MATCH_COUNT,
-        viewer_id: user.id,
-      }
-    )
-    if (!docError) docMatches = (docData || []) as DocMatch[]
-  } catch {
-    /* 문서 검색 실패는 무시 */
+
+  if (mode === 'keyword') {
+    // ── 임베딩 없는 검색 ────────────────────────────────────────────────────
+    // 답변 모델이 질문에서 법령명·조문·핵심어를 뽑고, 그 낱말로 조문과 문서를 찾는다.
+    // (임베딩 서비스를 쓸 수 없을 때의 경로. RETRIEVAL_MODE / LLM_PROVIDER 로 전환)
+    const admin = createAdminClient()
+    const { plan } = await planSearch(q)
+    try {
+      matches = await searchLawChunks(admin, plan, LAW_MAX_SOURCES)
+    } catch (e) {
+      return NextResponse.json(
+        { error: `법령 검색 오류: ${(e as Error).message}` },
+        { status: 500 }
+      )
+    }
+    // viewer 는 항상 검증된 로그인 사용자 id. 실패하면 빈 목록(법령만으로 답변).
+    docMatches = await searchDocumentChunks(admin, plan, user.id, DOC_MATCH_COUNT)
+  } else {
+    // 1) 질문 임베딩 + 법령명/조문 파싱
+    let queryEmbedding: number[] = []
+    try {
+      queryEmbedding = await embedQuery(q)
+    } catch (e) {
+      return NextResponse.json(
+        { error: `임베딩 오류: ${(e as Error).message}` },
+        { status: 502 }
+      )
+    }
+
+    // 2) 하이브리드 법령 조문 검색 (법령명은 학습된 별칭(law_aliases)으로 정식명 확장)
+    const lawNameFilter = parsed.lawName
+      ? await resolveCanonicalName(service, parsed.lawName)
+      : null
+    const { data, error } = await service.rpc('match_law_chunks', {
+      query_embedding: queryEmbedding,
+      match_count: 12,
+      query_text: q,
+      law_name_filter: lawNameFilter,
+      article_filter: parsed.articleRef,
+    })
+    if (error) {
+      return NextResponse.json({ error: `법령 검색 오류: ${error.message}` }, { status: 500 })
+    }
+
+    // 법령명·조문을 직접 지정한 질문은 검색 결과를 그대로 쓰고, 그렇지 않으면 유사도 하한을 넘는 것만
+    // 근거로 쓴다(문서에 대한 질문에 무관한 법령이 근거로 붙는 것을 막는다).
+    const explicitLaw = !!lawNameFilter || !!parsed.articleRef
+    matches = ((data || []) as LawMatch[])
+      .filter((m) => explicitLaw || m.similarity >= LAW_MIN_SIMILARITY)
+      .slice(0, LAW_MAX_SOURCES)
+
+    // 2-b) 문서 검색: 공용 자료 전체 + 로그인한 본인의 만료 전 개인 문서.
+    //      함수는 service_role 전용이고 viewer_id 는 항상 검증된 로그인 사용자 id 다.
+    //      실패(예: DB 미업데이트)해도 법령만으로 답변을 계속한다.
+    try {
+      const { data: docData, error: docError } = await createAdminClient().rpc(
+        'match_document_chunks_scoped',
+        {
+          query_embedding: queryEmbedding,
+          match_threshold: DOC_MIN_SIMILARITY,
+          match_count: DOC_MATCH_COUNT,
+          viewer_id: user.id,
+        }
+      )
+      if (!docError) docMatches = (docData || []) as DocMatch[]
+    } catch {
+      /* 문서 검색 실패는 무시 */
+    }
   }
 
   const lawSources = matches.map((m) => ({
@@ -202,8 +225,8 @@ export async function POST(request: NextRequest) {
           answer: answer || null,
           status,
           error_code: errorCode ?? null,
-          embedding_provider: 'huggingface',
-          embedding_model: 'BAAI/bge-m3',
+          embedding_provider: mode === 'keyword' ? 'none' : 'huggingface',
+          embedding_model: mode === 'keyword' ? 'keyword-search' : 'BAAI/bge-m3',
           generation_provider: 'groq+openrouter',
           model_used: 'auto-chain',
           prompt_version: PROMPT_VERSION,

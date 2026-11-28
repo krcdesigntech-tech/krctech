@@ -7,6 +7,7 @@ import { parseDocument, getFileTypeFromExtension, SupportedFileType } from '@/li
 import { chunkText } from '@/lib/document-processor/chunker'
 import { embedTexts } from '@/lib/llm/hf-embeddings'
 import { canManageDocument } from '@/lib/documents/access'
+import { retrievalMode } from '@/lib/retrieval/keyword-core'
 import { USER_MAX_CHUNKS, checkActualSize } from '@/lib/documents/limits'
 import type { Document } from '@/types/database.types'
 
@@ -107,6 +108,13 @@ export async function POST(
         .update({ chunk_count: total, page_count: pageCount || null })
         .eq('id', id)
       if (error) throw new Error(`문서 정보 저장 오류: ${error.message}`)
+    }
+
+    // 임베딩 없는 검색 모드에서는 조각의 글만 있으면 답변에 쓸 수 있으므로 여기서 끝낸다.
+    // (벡터 검색으로 되돌린 뒤에는 scripts/reembed-documents.mjs 로 임베딩을 채워야 한다)
+    if (retrievalMode() === 'keyword') {
+      await db.from('documents').update({ status: 'ready', error_message: null }).eq('id', id)
+      return NextResponse.json({ status: 'ready', done: total, total, truncated })
     }
 
     // ── 2) 임베딩 (시간 예산 안에서 가능한 만큼) ──────────────────────────────

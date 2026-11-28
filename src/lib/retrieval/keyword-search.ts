@@ -1,0 +1,267 @@
+/**
+ * 임베딩 없는 검색 (서버 전용).
+ *
+ * 임베딩 서비스(HuggingFace·OpenRouter)를 쓸 수 없을 때, 답변 모델이 질문에서 검색 계획을 만들고
+ * 그 낱말로 DB 를 찾는다. 스위치와 점수 규칙은 `./keyword-core` 참고.
+ *
+ * DB 함수(마이그레이션) 없이 테이블 조회만으로 동작한다.
+ */
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { generateText } from '@/lib/llm/openrouter'
+import {
+  escapeLike,
+  fallbackPlan,
+  matchLawIds,
+  parseSearchPlan,
+  rankChunks,
+  type ChunkRow,
+  type LawRow,
+  type SearchPlan,
+} from './keyword-core'
+
+const PLAN_PROMPT = `당신은 대한민국 토목 조사설계 관계법령 검색을 돕습니다.
+사용자 질문에 답하려면 법령 데이터베이스에서 어떤 조문을 찾아야 하는지 검색 계획을 만드세요.
+
+다음 JSON 객체 하나만 출력하세요. 설명·코드펜스 금지.
+{"laws": ["관련 법령의 정식 이름"], "articles": ["제9조"], "keywords": ["조문에 그대로 나올 낱말"]}
+
+규칙
+- laws: 질문에 답이 들어 있을 법령의 정식 명칭. 법률과 함께 시행령·시행규칙도 필요하면 넣으세요. 최대 5개.
+- articles: 질문이 조문 번호를 직접 물었을 때만. 없으면 빈 배열.
+- keywords: 법령 조문 본문에 글자 그대로 나올 가능성이 높은 명사(법률 용어). 질문의 일상 표현은 법령 용어로 바꾸고, 같은 뜻의 다른 표기도 넣으세요. 2~12자, 최대 8개. "대상", "절차", "근거"처럼 어디에나 나오는 말은 빼세요.
+- 사용자가 올린 문서에 대한 질문 같으면 그 문서에 나올 낱말을 keywords 에 넣으세요.`
+
+/** 질문 → 검색 계획. Claude 호출이 실패하거나 형식이 틀리면 단순 규칙으로 만든다. */
+export async function planSearch(question: string): Promise<{ plan: SearchPlan; planner: 'llm' | 'fallback' }> {
+  try {
+    const raw = await generateText(
+      [
+        { role: 'system', content: PLAN_PROMPT },
+        { role: 'user', content: question },
+      ],
+      400
+    )
+    const plan = parseSearchPlan(raw)
+    if (plan) {
+      // 질문에 직접 적힌 법령명·조문은 계획에 없어도 반드시 포함한다.
+      const basic = fallbackPlan(question)
+      return {
+        plan: {
+          laws: Array.from(new Set([...plan.laws, ...basic.laws])).slice(0, 6),
+          articles: Array.from(new Set([...plan.articles, ...basic.articles])).slice(0, 3),
+          keywords: plan.keywords,
+        },
+        planner: 'llm',
+      }
+    }
+  } catch {
+    /* 아래 단순 계획으로 진행 */
+  }
+  return { plan: fallbackPlan(question), planner: 'fallback' }
+}
+
+export interface KeywordLawMatch {
+  chunk_id: string
+  law_id: string
+  law_name: string
+  canonical_law_name: string | null
+  article_no: string | null
+  article_title: string | null
+  content: string
+  kind: string
+  source: string
+  similarity: number
+  score: number
+  source_anchor: Record<string, unknown> | null
+}
+
+interface LawFull extends LawRow {
+  source: string
+}
+
+interface LawChunkRow extends ChunkRow {
+  metadata: { kind?: string } | null
+}
+
+const CHUNK_COLUMNS = 'id, law_id, article_no, article_title, content, metadata'
+const PER_QUERY_LIMIT = 30
+/** 한 번의 검색에서 낱말 조회에 쓰는 핵심어 수(조회 횟수 상한). */
+const QUERY_KEYWORDS = 5
+
+/** 법령 조문 검색. 오류는 던진다(호출부가 사용자에게 알린다). */
+export async function searchLawChunks(
+  db: SupabaseClient,
+  plan: SearchPlan,
+  limit = 8
+): Promise<KeywordLawMatch[]> {
+  // 법령 수는 수백 건 수준이라 이름 목록을 통째로 읽어 코드에서 맞춘다(띄어쓰기·약칭 차이에 강하다).
+  const { data: lawData, error: lawError } = await db
+    .from('laws')
+    .select('id, law_name, canonical_law_name, source')
+    .limit(3000)
+  if (lawError) throw new Error(lawError.message)
+  const laws = (lawData ?? []) as LawFull[]
+  const lawById = new Map(laws.map((l) => [l.id, l]))
+  const plannedIds = matchLawIds(laws, plan.laws)
+  const keywords = plan.keywords.slice(0, QUERY_KEYWORDS)
+
+  const queries: PromiseLike<{ data: unknown; error: { message: string } | null }>[] = []
+  for (const kw of keywords) {
+    const pattern = `%${escapeLike(kw)}%`
+    // (1) 지정 법령 안에서 핵심어
+    if (plannedIds.length) {
+      queries.push(
+        db.from('law_chunks').select(CHUNK_COLUMNS).in('law_id', plannedIds).ilike('content', pattern).limit(PER_QUERY_LIMIT)
+      )
+    }
+    // (2) 전체 법령에서 핵심어 (계획이 놓친 법령 보완)
+    queries.push(db.from('law_chunks').select(CHUNK_COLUMNS).ilike('content', pattern).limit(PER_QUERY_LIMIT))
+  }
+  // (3) 지정 법령의 지정 조문 ("제9조", "제 9 조" 표기 모두)
+  if (plannedIds.length) {
+    for (const article of plan.articles) {
+      const spaced = article.replace(/^제(\d+)조/, '제 $1 조')
+      queries.push(
+        db
+          .from('law_chunks')
+          .select(CHUNK_COLUMNS)
+          .in('law_id', plannedIds)
+          .in('article_no', Array.from(new Set([article, spaced, article.replace(/^제(\d+)조/, '제$1조 ')])))
+          .limit(PER_QUERY_LIMIT)
+      )
+    }
+  }
+
+  const results = await Promise.all(queries)
+  const firstError = results.find((r) => r.error)
+  // 일부 조회만 실패한 경우에는 성공한 결과로 계속한다. 전부 실패면 오류.
+  if (firstError?.error && results.every((r) => r.error)) throw new Error(firstError.error.message)
+
+  const rows = results.flatMap((r) => (r.error ? [] : ((r.data ?? []) as LawChunkRow[])))
+  const ranked = rankChunks(rows, plan, new Set(plannedIds), limit)
+
+  return ranked.map(({ chunk, score }) => {
+    const law = lawById.get(chunk.law_id)
+    return {
+      chunk_id: chunk.id,
+      law_id: chunk.law_id,
+      law_name: law?.law_name ?? '법령',
+      canonical_law_name: law?.canonical_law_name ?? null,
+      article_no: chunk.article_no,
+      article_title: chunk.article_title,
+      content: chunk.content,
+      kind: chunk.metadata?.kind ?? 'article',
+      source: law?.source ?? 'lawgokr',
+      similarity: score,
+      score,
+      source_anchor: null,
+    }
+  })
+}
+
+export interface KeywordDocMatch {
+  id: string
+  document_id: string
+  chunk_index: number
+  content: string
+  page_number: number | null
+  similarity: number
+  document_name: string
+  scope: 'shared' | 'personal'
+  expires_at: string | null
+}
+
+interface DocChunkRow {
+  id: string
+  document_id: string
+  chunk_index: number
+  content: string
+  page_number: number | null
+  user_id: string
+  documents: {
+    original_name: string
+    scope: 'shared' | 'personal'
+    status: string
+    user_id: string
+    expires_at: string | null
+  }
+}
+
+const DOC_COLUMNS =
+  'id, document_id, chunk_index, content, page_number, user_id, documents!inner(original_name, scope, status, user_id, expires_at)'
+
+/**
+ * 문서 조각 검색: 공용 자료 전체 + viewerId 본인의 만료 전 개인 문서.
+ * 범위 조건은 조회 단계에서 건다(남의 개인 문서는 서버로 읽어 오지도 않는다).
+ * DB 가 아직 업데이트되지 않았거나 조회가 실패하면 빈 목록.
+ */
+export async function searchDocumentChunks(
+  db: SupabaseClient,
+  plan: SearchPlan,
+  viewerId: string,
+  limit = 4
+): Promise<KeywordDocMatch[]> {
+  const keywords = plan.keywords.slice(0, QUERY_KEYWORDS)
+  if (!keywords.length) return []
+  const nowIso = new Date().toISOString()
+
+  try {
+    const queries = keywords.flatMap((kw) => {
+      const pattern = `%${escapeLike(kw)}%`
+      return [
+        db
+          .from('document_chunks')
+          .select(DOC_COLUMNS)
+          .ilike('content', pattern)
+          .eq('documents.status', 'ready')
+          .eq('documents.scope', 'shared')
+          .limit(PER_QUERY_LIMIT),
+        db
+          .from('document_chunks')
+          .select(DOC_COLUMNS)
+          .ilike('content', pattern)
+          .eq('user_id', viewerId)
+          .eq('documents.status', 'ready')
+          .eq('documents.scope', 'personal')
+          .eq('documents.user_id', viewerId)
+          .gt('documents.expires_at', nowIso)
+          .limit(PER_QUERY_LIMIT),
+      ]
+    })
+    const results = await Promise.all(queries)
+    const rows = results.flatMap((r) => (r.error ? [] : ((r.data ?? []) as unknown as DocChunkRow[])))
+
+    // 조회 조건과 같은 규칙을 코드에서 한 번 더 확인한다(조각 주인 = 문서 주인 포함).
+    const allowed = rows.filter((r) => {
+      const d = r.documents
+      if (!d || d.status !== 'ready' || r.user_id !== d.user_id) return false
+      if (d.scope === 'shared') return true
+      return d.scope === 'personal' && d.user_id === viewerId && !!d.expires_at && d.expires_at > nowIso
+    })
+
+    const byId = new Map(allowed.map((r) => [r.id, r]))
+    const ranked = rankChunks(
+      allowed.map((r) => ({ id: r.id, law_id: r.document_id, article_no: null, article_title: null, content: r.content })),
+      { laws: [], articles: [], keywords: plan.keywords },
+      new Set(),
+      limit
+    )
+    return ranked.map(({ chunk, score }) => {
+      const r = byId.get(chunk.id)!
+      return {
+        id: r.id,
+        document_id: r.document_id,
+        chunk_index: r.chunk_index,
+        content: r.content,
+        page_number: r.page_number,
+        similarity: score,
+        document_name: r.documents.original_name,
+        scope: r.documents.scope,
+        expires_at: r.documents.expires_at,
+      }
+    })
+  } catch {
+    return []
+  }
+}
