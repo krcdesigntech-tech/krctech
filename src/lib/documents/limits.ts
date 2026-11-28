@@ -111,3 +111,23 @@ export function daysLeft(expiresAt: string | null, now: Date = new Date()): numb
   if (!expiresAt) return null
   return Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / DAY_MS)
 }
+
+/**
+ * 원본을 내려받은 뒤 실제 크기를 확인한다.
+ * 업로드 주소를 받을 때의 크기는 브라우저가 알려준 값이라, 작게 신고하고 큰 파일을 올려
+ * 합계 한도를 피하는 것을 막는다. 개인 문서는 신고한 크기를 넘으면 거부한다.
+ */
+export function checkActualSize(
+  scope: DocumentScope,
+  declaredBytes: number,
+  actualBytes: number
+): { ok: true } | { ok: false; message: string } {
+  const max = scope === 'shared' ? ADMIN_FILE_LIMIT_BYTES : USER_FILE_LIMIT_BYTES
+  if (actualBytes > max) {
+    return { ok: false, message: `파일 하나는 ${mb(max)}까지 올릴 수 있습니다.` }
+  }
+  if (scope === 'personal' && actualBytes > declaredBytes) {
+    return { ok: false, message: '올린 파일의 크기가 등록한 크기와 다릅니다. 다시 올려 주세요.' }
+  }
+  return { ok: true }
+}

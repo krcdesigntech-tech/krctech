@@ -75,6 +75,16 @@ export async function resumeProcessing(
 
 class FatalError extends Error {}
 
+/** 원본은 올라갔지만 처리에서 실패한 경우 — documentId 로 이어서 처리할 수 있다. */
+export class ProcessingFailedError extends Error {
+  constructor(
+    message: string,
+    public readonly documentId: string
+  ) {
+    super(message)
+  }
+}
+
 export async function uploadAndProcess(
   file: File,
   opts: { scope?: DocumentScope; category?: DocumentCategory },
@@ -99,20 +109,27 @@ export async function uploadAndProcess(
 
   const { uploadUrl, documentId } = urlBody as { uploadUrl: string; documentId: string }
 
-  const putRes = await fetch(uploadUrl, {
+  // 네트워크 오류(fetch 예외)와 실패 응답 모두 "올라가지 않음"으로 처리한다.
+  const putOk = await fetch(uploadUrl, {
     method: 'PUT',
     body: file,
     headers: { 'Content-Type': mimeType },
   })
-  if (!putRes.ok) {
-    // 원본이 올라가지 않은 문서 기록은 남기지 않는다.
+    .then((r) => r.ok)
+    .catch(() => false)
+  if (!putOk) {
+    // 원본이 올라가지 않은 문서 기록은 남기지 않는다(남으면 다음 올리기를 막는다).
     await fetch(`/api/documents/${documentId}`, { method: 'DELETE' }).catch(() => {})
     throw new Error('파일을 올리지 못했습니다. 네트워크 상태를 확인해 주세요.')
   }
 
   onProgress?.({ phase: 'processing', done: 0, total: 0 })
-  const { truncated } = await resumeProcessing(documentId, onProgress)
-  return { documentId, truncated }
+  try {
+    const { truncated } = await resumeProcessing(documentId, onProgress)
+    return { documentId, truncated }
+  } catch (e) {
+    throw new ProcessingFailedError((e as Error).message, documentId)
+  }
 }
 
 export function formatBytes(bytes: number): string {

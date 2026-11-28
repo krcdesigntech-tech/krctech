@@ -7,7 +7,7 @@ import { parseDocument, getFileTypeFromExtension, SupportedFileType } from '@/li
 import { chunkText } from '@/lib/document-processor/chunker'
 import { embedTexts } from '@/lib/llm/hf-embeddings'
 import { canManageDocument } from '@/lib/documents/access'
-import { USER_FILE_LIMIT_BYTES, USER_MAX_CHUNKS } from '@/lib/documents/limits'
+import { USER_MAX_CHUNKS, checkActualSize } from '@/lib/documents/limits'
 import type { Document } from '@/types/database.types'
 
 export const maxDuration = 60
@@ -62,9 +62,12 @@ export async function POST(
       const buffer = await getR2ObjectBuffer(doc.r2_key)
 
       // 업로드 주소 발급 때의 크기는 브라우저가 알려준 값이므로 실제 크기를 다시 확인한다.
-      if (isPersonal && buffer.length > USER_FILE_LIMIT_BYTES) {
-        throw new Error('파일이 허용 크기를 넘습니다.')
-      }
+      const sizeCheck = checkActualSize(
+        isPersonal ? 'personal' : 'shared',
+        Number(doc.file_size_bytes),
+        buffer.length
+      )
+      if (!sizeCheck.ok) throw new Error(sizeCheck.message)
 
       const fileType =
         (doc.file_type as SupportedFileType) || getFileTypeFromExtension(doc.original_name) || 'pdf'

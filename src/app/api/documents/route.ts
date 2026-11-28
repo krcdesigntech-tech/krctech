@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/supabase/auth'
 import { USER_MAX_DOCS, USER_TOTAL_LIMIT_BYTES } from '@/lib/documents/limits'
-import { isMissingScopeSchema } from '@/lib/documents/access'
+import { getPersonalUsage, isMissingScopeSchema } from '@/lib/documents/access'
 import type { Document } from '@/types/database.types'
 
 /**
@@ -51,11 +51,13 @@ export async function GET(request: NextRequest) {
   const documents = (data ?? []) as Document[]
 
   if (tab === 'mine') {
+    // 사용량은 검색어와 무관하게 전체 보유 문서 기준으로 계산한다.
+    const usage = await getPersonalUsage(db, user.id).catch(() => null)
     return NextResponse.json({
       documents,
-      usage: {
-        count: documents.length,
-        bytes: documents.reduce((sum, d) => sum + Number(d.file_size_bytes || 0), 0),
+      usage: usage && {
+        count: usage.count,
+        bytes: usage.bytes,
         maxDocs: USER_MAX_DOCS,
         maxBytes: USER_TOTAL_LIMIT_BYTES,
       },

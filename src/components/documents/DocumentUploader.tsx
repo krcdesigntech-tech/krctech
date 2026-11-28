@@ -9,6 +9,8 @@ import {
   ACCEPTED_FILE_TYPES,
   formatBytes,
   uploadAndProcess,
+  resumeProcessing,
+  ProcessingFailedError,
   type UploadProgress,
 } from '@/lib/documents/upload-client'
 import {
@@ -30,6 +32,8 @@ interface FileItem {
   total: number
   note?: string
   error?: string
+  /** 원본이 이미 올라간 문서 — 다시 시도할 때 새로 올리지 않고 이어서 처리한다. */
+  documentId?: string
 }
 
 interface Props {
@@ -98,18 +102,24 @@ export function DocumentUploader({ scope, onUploaded, onCancel, doneLabel = '닫
         const onProgress = (p: UploadProgress) => {
           if (p.phase === 'processing') patch(it.key, { status: 'processing', done: p.done, total: p.total })
         }
-        const { truncated } = await uploadAndProcess(
-          it.file,
-          { scope, category: isShared ? it.category : undefined },
-          onProgress
-        )
+        const { truncated } = it.documentId
+          ? await resumeProcessing(it.documentId, onProgress)
+          : await uploadAndProcess(
+              it.file,
+              { scope, category: isShared ? it.category : undefined },
+              onProgress
+            )
         patch(it.key, {
           status: 'done',
           note: truncated ? '문서가 길어 앞부분만 답변에 사용됩니다.' : undefined,
         })
         onUploaded?.()
       } catch (e) {
-        patch(it.key, { status: 'error', error: e instanceof Error ? e.message : '올리는 중 오류가 났습니다.' })
+        patch(it.key, {
+          status: 'error',
+          error: e instanceof Error ? e.message : '올리는 중 오류가 났습니다.',
+          documentId: e instanceof ProcessingFailedError ? e.documentId : it.documentId,
+        })
       }
     }
     setBusy(false)

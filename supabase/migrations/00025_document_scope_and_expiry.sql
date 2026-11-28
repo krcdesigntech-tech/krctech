@@ -35,8 +35,9 @@ CREATE INDEX IF NOT EXISTS idx_documents_expires_at
   ON public.documents(expires_at) WHERE scope = 'personal';
 
 -- ── 2) RLS ────────────────────────────────────────────────────────────────
--- 기존 "FOR ALL USING (auth.uid() = user_id)" 는 일반 사용자가 자기 행을 scope='shared' 로
--- 만들 수 있게 하므로 동작별로 나누고, 공용 지정은 관리자만 가능하게 한다.
+-- 문서와 조각의 쓰기(등록·수정·삭제)는 서버 API 만 한다(service_role, 코드에서 권한·한도 검사).
+-- 사용자 JWT 로 직접 쓸 수 있으면 보관 기한을 늘리거나, 한도를 건너뛰거나, 남의 공용 문서에
+-- 조각을 끼워 넣을 수 있으므로 쓰기 정책을 두지 않는다. 읽기 정책만 남긴다.
 DROP POLICY IF EXISTS "Users can CRUD own documents" ON public.documents;
 DROP POLICY IF EXISTS "Users can view own documents" ON public.documents;
 DROP POLICY IF EXISTS "Users can insert own documents" ON public.documents;
@@ -48,19 +49,6 @@ DROP POLICY IF EXISTS "Admins manage shared documents" ON public.documents;
 
 CREATE POLICY "Users can view own documents"
   ON public.documents FOR SELECT
-  USING (auth.uid() = user_id);
-
-CREATE POLICY "Users can insert own documents"
-  ON public.documents FOR INSERT
-  WITH CHECK (auth.uid() = user_id AND (scope = 'personal' OR public.is_admin()));
-
-CREATE POLICY "Users can update own documents"
-  ON public.documents FOR UPDATE
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id AND (scope = 'personal' OR public.is_admin()));
-
-CREATE POLICY "Users can delete own documents"
-  ON public.documents FOR DELETE
   USING (auth.uid() = user_id);
 
 -- 공용 자료 목록은 로그인한 모든 사용자가 볼 수 있다.
@@ -75,11 +63,9 @@ CREATE POLICY "Admins can view all documents"
   ON public.documents FOR SELECT
   USING (public.is_admin());
 
--- 공용 자료는 올린 관리자가 아니어도 관리자 누구나 수정·삭제할 수 있다.
-CREATE POLICY "Admins manage shared documents"
-  ON public.documents FOR ALL
-  USING (scope = 'shared' AND public.is_admin())
-  WITH CHECK (scope = 'shared' AND public.is_admin());
+-- 조각: 본인 것 읽기만 허용. 직접 넣기·지우기 정책은 없앤다.
+DROP POLICY IF EXISTS "Users can insert own chunks" ON public.document_chunks;
+DROP POLICY IF EXISTS "Users can delete own chunks" ON public.document_chunks;
 
 -- ── 3) 범위 검색 함수 ─────────────────────────────────────────────────────
 -- 공용 자료 전체 + viewer 본인의 만료 전 개인 문서에서만 조각을 찾는다.
@@ -118,6 +104,8 @@ AS $$
   JOIN public.documents d ON d.id = dc.document_id
   WHERE d.status = 'ready'
     AND dc.embedding IS NOT NULL
+    -- 조각의 주인과 문서의 주인이 같아야 한다(남의 문서에 끼워 넣은 조각은 쓰지 않는다).
+    AND dc.user_id = d.user_id
     AND (
       d.scope = 'shared'
       OR (
