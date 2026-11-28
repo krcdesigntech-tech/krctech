@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "ingest:laws": "tsx scripts/ingest-laws.mjs",
     "reembed:documents": "tsx scripts/reembed-documents.mjs",
     "eval:law-qa": "tsx scripts/eval-law-qa.mjs",

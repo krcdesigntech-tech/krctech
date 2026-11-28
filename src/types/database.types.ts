@@ -7,6 +7,8 @@ export type DocumentCategory =
   | 'contract'
   | 'other'
 
+export type DocumentScope = 'shared' | 'personal'
+
 export type DocumentStatus = 'uploading' | 'processing' | 'ready' | 'error'
 
 export type MessageRole = 'user' | 'assistant' | 'system'
@@ -40,6 +42,10 @@ export interface Document {
   tags: string[]
   description: string | null
   project_code: string | null
+  /** shared = 관리자 공용 자료, personal = 본인 전용(30일 보관) */
+  scope: DocumentScope
+  /** 개인 문서의 만료 시각. 공용 자료는 null. */
+  expires_at: string | null
   created_at: string
   updated_at: string
 }
