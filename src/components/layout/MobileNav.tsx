@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut, ShieldCheck } from 'lucide-react'
+import { ClipboardList, LogOut, ShieldCheck } from 'lucide-react'
 import { clsx } from 'clsx'
 import { createClient } from '@/lib/supabase/client'
 
@@ -11,7 +11,8 @@ interface Props {
   role?: 'engineer' | 'manager' | 'admin'
 }
 
-const NAV_ITEMS = [
+const NAV_ITEMS: Array<{ href: string; label: string; iconSrc?: string }> = [
+  { href: '/projects', label: '내 사업' },
   { href: '/dashboard', label: 'AI 질문', iconSrc: '/icons/nav-legal-ai.png' },
   { href: '/documents', label: '자료실', iconSrc: '/icons/nav-documents.png' },
 ]
@@ -53,17 +54,21 @@ export function MobileNav({ role = 'engineer' }: Props) {
             aria-current={isActive ? 'page' : undefined}
             className={itemClass(isActive)}
           >
-            <Image
-              src={item.iconSrc}
-              alt=""
-              aria-hidden="true"
-              width={24}
-              height={24}
-              className={clsx(
-                'h-6 w-6 shrink-0 rounded-md object-cover transition-opacity',
-                isActive ? 'opacity-100' : 'opacity-75'
-              )}
-            />
+            {item.iconSrc ? (
+              <Image
+                src={item.iconSrc}
+                alt=""
+                aria-hidden="true"
+                width={24}
+                height={24}
+                className={clsx(
+                  'h-6 w-6 shrink-0 rounded-md object-cover transition-opacity',
+                  isActive ? 'opacity-100' : 'opacity-75'
+                )}
+              />
+            ) : (
+              <ClipboardList size={22} aria-hidden="true" />
+            )}
             {item.label}
           </Link>
         )

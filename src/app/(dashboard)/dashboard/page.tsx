@@ -53,7 +53,7 @@ function dedupeRecent(rows: RecentQuestion[], limit: number): RecentQuestion[] {
  * 첫 화면 = AI 질문.
  * 질문 창 → 답변·근거 → 내 최근 질문 → 주제별 가이드 순서로 한 화면에 둔다.
  */
-export default async function AskHomePage() {
+export default async function AskHomePage({ searchParams }: { searchParams?: { q?: string } }) {
   const [user, profile] = await Promise.all([getCurrentUser(), getCurrentProfile()])
   if (!user) redirect('/login')
 
@@ -93,10 +93,12 @@ export default async function AskHomePage() {
       <Header title="AI 질문" rightLabel="한국농어촌공사 기후대응처" subtitle="KRC 조사설계 법령 및 인허가 검토 가이드" />
       <div className="max-w-[880px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
         <AskPanel
+          key={searchParams?.q ?? ''}
           userName={userName}
           sharedCount={shared.count ?? 0}
           myCount={mine.count ?? 0}
           recent={recent}
+          initialQuestion={searchParams?.q ?? ''}
         />
 
         {/* 주제별 가이드 — 질문이 떠오르지 않을 때 훑어보는 목록 */}

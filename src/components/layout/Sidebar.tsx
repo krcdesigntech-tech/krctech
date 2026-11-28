@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { LogOut, ShieldCheck, Scale } from 'lucide-react'
+import { ClipboardList, ListChecks, LogOut, ShieldCheck, Scale } from 'lucide-react'
 import { clsx } from 'clsx'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 
 const NAV_ITEMS = [
+  { href: '/projects', label: '내 사업', iconSrc: null, adminOnly: false },
   { href: '/dashboard', label: 'AI 질문', iconSrc: '/icons/nav-legal-ai.png', adminOnly: false },
   { href: '/documents', label: '자료실', iconSrc: '/icons/nav-documents.png', adminOnly: false },
 ]
@@ -74,17 +75,21 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
-              <Image
-                src={iconSrc}
-                alt=""
-                aria-hidden="true"
-                width={28}
-                height={28}
-                className={clsx(
-                  'h-7 w-7 shrink-0 rounded-md object-cover transition-opacity',
-                  isActive ? 'opacity-100' : 'opacity-80'
-                )}
-              />
+              {iconSrc ? (
+                <Image
+                  src={iconSrc}
+                  alt=""
+                  aria-hidden="true"
+                  width={28}
+                  height={28}
+                  className={clsx(
+                    'h-7 w-7 shrink-0 rounded-md object-cover transition-opacity',
+                    isActive ? 'opacity-100' : 'opacity-80'
+                  )}
+                />
+              ) : (
+                <ClipboardList size={22} aria-hidden="true" className={isActive ? 'text-primary-700' : 'text-gray-500'} />
+              )}
               {label}
             </Link>
           )
@@ -100,7 +105,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
               href="/admin"
               className={clsx(
                 'flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium transition-colors',
-                pathname === '/admin' || (pathname.startsWith('/admin/') && !pathname.startsWith('/admin/legal'))
+                pathname === '/admin' || (pathname.startsWith('/admin/') && !pathname.startsWith('/admin/legal') && !pathname.startsWith('/admin/permit-rules'))
                   ? 'bg-primary-light text-primary-700 font-semibold'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
@@ -119,6 +124,18 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
             >
               <Scale size={18} />
               법령 매핑
+            </Link>
+            <Link
+              href="/admin/permit-rules"
+              className={clsx(
+                'flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium transition-colors',
+                pathname.startsWith('/admin/permit-rules')
+                  ? 'bg-primary-light text-primary-700 font-semibold'
+                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+              )}
+            >
+              <ListChecks size={18} />
+              인허가 규칙
             </Link>
           </div>
         )}

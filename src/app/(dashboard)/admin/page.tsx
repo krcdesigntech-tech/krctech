@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
-import { Users, FileText, MessageSquare, TrendingUp, Eye, LogIn } from 'lucide-react'
+import { Users, FileText, MessageSquare, TrendingUp, Eye, LogIn, ListChecks } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
 
 interface DailyRow {
@@ -149,6 +149,13 @@ export default async function AdminPage() {
           >
             <Users size={16} />
             사용자 관리
+          </Link>
+          <Link
+            href="/admin/permit-rules"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-white text-gray-800 text-sm font-medium rounded-btn border border-gray-200 hover:bg-gray-50 transition-colors"
+          >
+            <ListChecks size={16} />
+            인허가 규칙
           </Link>
         </div>
       </div>

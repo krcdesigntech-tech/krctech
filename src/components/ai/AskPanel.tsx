@@ -56,6 +56,8 @@ interface Props {
   /** 준비 완료된 내 문서 수 (만료 전) */
   myCount: number
   recent: RecentQuestion[]
+  /** 체크리스트 항목에서 넘어온 질문 */
+  initialQuestion?: string
 }
 
 const EXAMPLES = [
@@ -67,8 +69,8 @@ const EXAMPLES = [
 
 const MAX_QUESTION = 2000
 
-export function AskPanel({ userName, sharedCount, myCount, recent }: Props) {
-  const [question, setQuestion] = useState('')
+export function AskPanel({ userName, sharedCount, myCount, recent, initialQuestion = '' }: Props) {
+  const [question, setQuestion] = useState(initialQuestion)
   const [asked, setAsked] = useState('')
   const [answer, setAnswer] = useState('')
   const [sources, setSources] = useState<Source[]>([])
