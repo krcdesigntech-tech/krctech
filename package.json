@@ -17,7 +17,8 @@
     "agent:improve": "tsx scripts/agent/improve.mjs",
     "agent:apply": "tsx scripts/agent/apply-proposal.mjs",
     "agent:eval": "tsx scripts/agent/run-eval.mjs",
-    "agent:grow-eval": "tsx scripts/agent/grow-eval.mjs"
+    "agent:grow-eval": "tsx scripts/agent/grow-eval.mjs",
+    "ingest:guidelines": "tsx scripts/ingest-guidelines.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

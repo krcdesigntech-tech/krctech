@@ -15,6 +15,8 @@ import {
   ThumbsDown,
   AlertCircle,
   History,
+  BookOpen,
+  Building2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Spinner } from '@/components/ui/Spinner'
@@ -41,7 +43,27 @@ interface DocSource {
   snippet: string
 }
 
-type Source = LawSource | DocSource
+interface GuidelineSource {
+  kind: 'guideline'
+  section_id: string
+  volume_id: number
+  volume_name: string
+  num: string
+  title: string
+  print_page: number | null
+  snippet: string
+}
+
+interface FacilitySource {
+  kind: 'facility'
+  code: string
+  name: string
+  type_key: string
+  region: string
+  snippet: string
+}
+
+type Source = LawSource | DocSource | GuidelineSource | FacilitySource
 
 export interface RecentQuestion {
   id: string
@@ -64,7 +86,8 @@ const EXAMPLES = [
   '지표조사 대상과 근거 조문은?',
   '전략환경영향평가 대상계획은?',
   '하천점용허가 신청 근거는?',
-  '환경영향평가법 제9조 내용은?',
+  '필댐 여유고 기준은?',
+  '용천 저수지 총저수량은?',
 ]
 
 const MAX_QUESTION = 2000
@@ -176,6 +199,8 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
   const lawSources = sources.filter((s): s is LawSource => s.kind === 'law')
   const sharedSources = sources.filter((s): s is DocSource => s.kind === 'shared')
   const personalSources = sources.filter((s): s is DocSource => s.kind === 'personal')
+  const guideSources = sources.filter((s): s is GuidelineSource => s.kind === 'guideline')
+  const facilitySources = sources.filter((s): s is FacilitySource => s.kind === 'facility')
   const showResult = !!asked
 
   return (
@@ -209,7 +234,7 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
               }
             }}
             rows={3}
-            placeholder="법령, 인허가 절차, 올린 문서에 대해 물어보세요. 예) 하천점용허가 신청 근거는?"
+            placeholder="법령, 인허가 절차, 설계 기준, 시설 제원, 올린 문서에 대해 물어보세요. 예) 필댐 여유고 기준은?"
             className="block w-full resize-none bg-transparent px-4 sm:px-5 pt-4 pb-2 text-base leading-relaxed text-gray-900 placeholder:text-gray-400 focus:outline-none"
           />
           <div className="flex items-center justify-between gap-3 px-3 sm:px-4 pb-3">
@@ -249,6 +274,11 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
           <Badge variant="primary">
             <Scale size={12} aria-hidden="true" /> 법령
           </Badge>
+          <Link href="/guidelines" className="rounded-full">
+            <Badge variant="info">
+              <BookOpen size={12} aria-hidden="true" /> 실무요령·시설정보
+            </Badge>
+          </Link>
           <Link href="/documents?tab=shared" className="rounded-full">
             <Badge variant="teal">
               <Library size={12} aria-hidden="true" /> 공용 자료 {sharedCount}건
@@ -360,6 +390,33 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
                         badge={<Badge variant="primary">법령</Badge>}
                         title={`「${s.law_name}」 ${s.article_no ?? ''}`.trim()}
                         meta={s.source === 'source_only' ? '전문 미확인' : undefined}
+                        snippet={s.snippet}
+                      />
+                    ))}
+                  </SourceGroup>
+                  <SourceGroup title="실무요령" count={guideSources.length}>
+                    {guideSources.map((s, i) => (
+                      <SourceItem
+                        key={`guide-${i}`}
+                        href={`/guidelines/s/${encodeURIComponent(s.section_id)}`}
+                        badge={<Badge variant="info">실무요령</Badge>}
+                        title={`제${s.volume_id}편 ${s.volume_name} ${s.num} ${s.title}`}
+                        meta={s.print_page ? `원문 p.${s.print_page}` : undefined}
+                        snippet={s.snippet}
+                      />
+                    ))}
+                  </SourceGroup>
+                  <SourceGroup title="시설" count={facilitySources.length}>
+                    {facilitySources.map((s, i) => (
+                      <SourceItem
+                        key={`fac-${i}`}
+                        href={`/guidelines/facilities/${encodeURIComponent(s.code)}`}
+                        badge={
+                          <Badge variant="info">
+                            <Building2 size={11} aria-hidden="true" /> 시설
+                          </Badge>
+                        }
+                        title={`${s.name} ${s.type_key} · ${s.region}`}
                         snippet={s.snippet}
                       />
                     ))}
@@ -481,20 +538,36 @@ function SourceItem({
   title,
   meta,
   snippet,
+  href,
 }: {
   badge: React.ReactNode
   title: string
   meta?: string
   snippet: string
+  /** 있으면 근거 원문으로 가는 링크 */
+  href?: string
 }) {
-  return (
-    <li className="p-3 rounded-lg border border-gray-200 bg-gray-100/50">
+  const body = (
+    <>
       <div className="flex items-start gap-2">
         <span className="shrink-0 mt-px">{badge}</span>
-        <p className="text-sm font-semibold text-gray-900 break-words min-w-0">{title}</p>
+        <p className={`text-sm font-semibold break-words min-w-0 ${href ? 'text-primary-700 underline-offset-2 group-hover:underline' : 'text-gray-900'}`}>
+          {title}
+        </p>
       </div>
       <p className="mt-1.5 text-[13px] leading-relaxed text-gray-600 line-clamp-2">{snippet}</p>
       {meta && <p className="mt-1 text-xs font-medium text-gray-600">{meta}</p>}
+    </>
+  )
+  return (
+    <li className="rounded-lg border border-gray-200 bg-gray-100/50">
+      {href ? (
+        <Link href={href} className="group block p-3 rounded-lg hover:border-primary-600 hover:bg-white transition-colors">
+          {body}
+        </Link>
+      ) : (
+        <div className="p-3">{body}</div>
+      )}
     </li>
   )
 }

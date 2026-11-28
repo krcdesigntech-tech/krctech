@@ -150,3 +150,33 @@ body {
   vertical-align: top;
 }
 .prose-chat th { background: #f5f0e8; font-weight: 700; color: #141413; }
+
+/* ── 조사설계실무요령 본문 ─────────────────────────────────────────── */
+.guide-content { font-size: 1rem; line-height: 1.85; color: #252523; }
+.guide-content .guide-p { margin: 0 0 0.7rem; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+.guide-content .guide-item { padding-left: 1.1rem; text-indent: -1.1rem; }
+.guide-content .guide-sub { font-weight: 700; color: #141413; margin-top: 1.1rem; }
+.guide-content mark, .guide-mark mark, mark { background: #fbeed9; color: inherit; padding: 0 1px; border-radius: 2px; }
+.guide-content sub, .guide-content sup { line-height: 0; }
+.guide-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.55; }
+.guide-table th, .guide-table td { border: 1px solid #e6dfd8; padding: 0.4rem 0.6rem; vertical-align: top; white-space: pre-line; min-width: 3.5rem; }
+.guide-table th { background: #f5f0e8; font-weight: 600; text-align: center; color: #141413; }
+
+/* HWP 수식 (원본 대시보드 eq.css 와 같은 규칙) */
+.eq { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; padding: 0 2px 2px; font-family: 'Times New Roman', serif; font-size: 1.08em; white-space: nowrap; text-indent: 0; }
+.eq i { font-style: italic; }
+.eq-op { padding: 0 .18em; }
+.eq-fn { font-style: normal; padding-right: .15em; }
+.eq-frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 .1em; font-size: .92em; }
+.eq-num { padding: 0 .2em; border-bottom: 1px solid currentColor; }
+.eq-den { padding: 0 .2em; }
+.eq-sqrt { display: inline-flex; align-items: flex-start; }
+.eq-rad { border-top: 1px solid currentColor; padding: 0 .1em; }
+.eq-idx { font-size: .6em; margin-right: -.3em; }
+.eq-pile { display: inline-flex; flex-direction: column; vertical-align: middle; }
+.eq-lines { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .25em; vertical-align: top; max-width: 100%; }
+.eq-brace { font-size: 1.8em; vertical-align: middle; }
+.eq-bar { border-top: 1px solid currentColor; padding-top: 1px; }
+.eq-under { border-bottom: 1px solid currentColor; }
+.eq-big { font-size: 1.25em; }
+.eq sub, .eq sup { line-height: 1; }

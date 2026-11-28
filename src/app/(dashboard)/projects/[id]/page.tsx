@@ -9,6 +9,7 @@ import { ProjectActions } from '@/components/projects/ProjectActions'
 import { getCurrentUser } from '@/lib/supabase/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadProjectView } from '@/lib/projects/load'
+import { ProjectGuidelines } from '@/components/guidelines/ProjectGuidelines'
 
 export default async function ProjectPage({ params }: { params: { id: string } }) {
   const user = await getCurrentUser()
@@ -63,6 +64,12 @@ export default async function ProjectPage({ params }: { params: { id: string } }
               <h2 className="mb-3 text-base font-bold text-gray-900">인허가 체크리스트</h2>
               <PermitList projectId={view.project.id} items={view.permits} />
             </section>
+            <ProjectGuidelines
+              db={createAdminClient()}
+              projectType={view.conditions?.project_type ?? view.project.project_type}
+              sido={view.conditions?.sido}
+              sigungu={view.conditions?.sigungu}
+            />
             <ProjectActions projectId={view.project.id} archived={view.project.status === 'archived'} />
           </>
         )}
