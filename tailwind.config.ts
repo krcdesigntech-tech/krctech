@@ -30,6 +30,11 @@ const config: Config = {
           "warning-light": "#f9edcf",
           info: "#5db8a6",
           "info-light": "#e2f3f0",
+          // 옅은 배경 위 글자용 진한 색 (대비 4.5:1 이상)
+          "success-ink": "#2c6e3d",
+          "error-ink": "#a23232",
+          "warning-ink": "#7a5a0c",
+          "info-ink": "#2a6f62",
         },
         // Cream-canvas surfaces & warm-ink text, mirrored from design.md.
         canvas: "#faf9f5",
@@ -50,7 +55,11 @@ const config: Config = {
         },
         accent: {
           teal: "#5db8a6",
+          "teal-light": "#e2f3f0",
+          "teal-ink": "#2a6f62",
           amber: "#e8a55a",
+          "amber-light": "#fbeed9",
+          "amber-ink": "#85540f",
         },
         // Override Tailwind's default cool gray with a warm-cream-tinted scale
         // so every existing bg-gray-*/text-gray-*/border-gray-* class in the
@@ -60,9 +69,11 @@ const config: Config = {
           100: "#f5f0e8",
           200: "#e6dfd8",
           300: "#d7cec0",
-          400: "#a39d8f",
-          500: "#8e8b82",
-          600: "#6c6a64",
+          // 400~600 은 크림 바탕 위 글자 대비를 위해 한 단계씩 진하게 조정했다.
+          // (500 = 보조 글자 5.2:1, 400 = 아이콘·자리표시 3.6:1)
+          400: "#8a857a",
+          500: "#6c6a64",
+          600: "#55534e",
           700: "#3d3d3a",
           800: "#252523",
           900: "#141413",

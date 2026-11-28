@@ -1,0 +1,498 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import Link from 'next/link'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import {
+  ArrowUp,
+  Square,
+  Paperclip,
+  Scale,
+  Library,
+  FileText,
+  ThumbsUp,
+  ThumbsDown,
+  AlertCircle,
+  History,
+} from 'lucide-react'
+import { Badge } from '@/components/ui/Badge'
+import { Spinner } from '@/components/ui/Spinner'
+import { QuickUploadModal } from '@/components/documents/QuickUploadModal'
+import { daysLeft } from '@/lib/documents/limits'
+
+type Rating = 'up' | 'down' | 'insufficient'
+
+interface LawSource {
+  kind: 'law'
+  law_name: string
+  article_no: string | null
+  similarity: number
+  source: string
+  snippet: string
+}
+
+interface DocSource {
+  kind: 'shared' | 'personal'
+  document_id: string
+  document_name: string
+  similarity: number
+  expires_at: string | null
+  snippet: string
+}
+
+type Source = LawSource | DocSource
+
+export interface RecentQuestion {
+  id: string
+  question: string
+  created_at: string
+}
+
+interface Props {
+  userName: string
+  /** 준비 완료된 공용 자료 수 */
+  sharedCount: number
+  /** 준비 완료된 내 문서 수 (만료 전) */
+  myCount: number
+  recent: RecentQuestion[]
+}
+
+const EXAMPLES = [
+  '지표조사 대상과 근거 조문은?',
+  '전략환경영향평가 대상계획은?',
+  '하천점용허가 신청 근거는?',
+  '환경영향평가법 제9조 내용은?',
+]
+
+const MAX_QUESTION = 2000
+
+export function AskPanel({ userName, sharedCount, myCount, recent }: Props) {
+  const [question, setQuestion] = useState('')
+  const [asked, setAsked] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [sources, setSources] = useState<Source[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [qaLogId, setQaLogId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<Rating | null>(null)
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [myDocs, setMyDocs] = useState(myCount)
+  const abortRef = useRef<AbortController | null>(null)
+  const answerRef = useRef<HTMLDivElement | null>(null)
+
+  async function sendFeedback(rating: Rating) {
+    if (!qaLogId || feedback) return
+    setFeedback(rating)
+    try {
+      await fetch('/api/legal/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qaLogId, rating }),
+      })
+    } catch {
+      /* 피드백 실패는 조용히 무시 */
+    }
+  }
+
+  function stop() {
+    abortRef.current?.abort()
+  }
+
+  async function ask(q: string) {
+    const query = q.trim()
+    if (!query || loading) return
+
+    setLoading(true)
+    setError(null)
+    setAsked(query)
+    setAnswer('')
+    setSources([])
+    setQaLogId(null)
+    setFeedback(null)
+    // 답변 영역이 보이도록 살짝 내려준다.
+    requestAnimationFrame(() =>
+      answerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    )
+
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    try {
+      const res = await fetch('/api/legal/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: query }),
+        signal: controller.signal,
+      })
+
+      if (!res.ok || !res.body) {
+        const j = await res.json().catch(() => ({}))
+        throw new Error(j.error || `요청에 실패했습니다. (HTTP ${res.status})`)
+      }
+
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const line of lines) {
+          const t = line.trim()
+          if (!t.startsWith('data:')) continue
+          const payload = t.slice(5).trim()
+          if (!payload) continue
+          try {
+            const ev = JSON.parse(payload)
+            if (ev.type === 'sources') {
+              // 예전 형식(kind 없음)은 법령 근거로 본다.
+              setSources(
+                ((ev.sources || []) as Source[]).map((s) => ({ ...s, kind: s.kind ?? 'law' }) as Source)
+              )
+            } else if (ev.type === 'chunk') setAnswer((prev) => prev + ev.content)
+            else if (ev.type === 'done') setQaLogId(ev.qaLogId ?? null)
+            else if (ev.type === 'error') setError(ev.message)
+          } catch {
+            /* 잘린 조각은 무시 */
+          }
+        }
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        setError((e as Error).message)
+      }
+    } finally {
+      setLoading(false)
+      abortRef.current = null
+    }
+  }
+
+  const lawSources = sources.filter((s): s is LawSource => s.kind === 'law')
+  const sharedSources = sources.filter((s): s is DocSource => s.kind === 'shared')
+  const personalSources = sources.filter((s): s is DocSource => s.kind === 'personal')
+  const showResult = !!asked
+
+  return (
+    <div className="space-y-8">
+      {/* ── 질문 입력 ─────────────────────────────────────────────── */}
+      <section aria-labelledby="ask-heading">
+        <p className="text-sm text-gray-600">안녕하세요, {userName}님</p>
+        <h2 id="ask-heading" className="mt-1 text-2xl sm:text-[28px] font-bold text-gray-900 leading-tight">
+          무엇을 검토할까요?
+        </h2>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            ask(question)
+          }}
+          className="mt-5 rounded-2xl border border-gray-300 bg-white shadow-card focus-within:border-primary-600 focus-within:ring-2 focus-within:ring-primary/25 transition-shadow"
+        >
+          <label htmlFor="ask-input" className="sr-only">
+            질문
+          </label>
+          <textarea
+            id="ask-input"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value.slice(0, MAX_QUESTION))}
+            onKeyDown={(e) => {
+              // Enter 로 전송, Shift+Enter 로 줄바꿈. 한글 조합 중 Enter 는 무시한다.
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                ask(question)
+              }
+            }}
+            rows={3}
+            placeholder="법령, 인허가 절차, 올린 문서에 대해 물어보세요. 예) 하천점용허가 신청 근거는?"
+            className="block w-full resize-none bg-transparent px-4 sm:px-5 pt-4 pb-2 text-base leading-relaxed text-gray-900 placeholder:text-gray-400 focus:outline-none"
+          />
+          <div className="flex items-center justify-between gap-3 px-3 sm:px-4 pb-3">
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-btn text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+            >
+              <Paperclip size={16} aria-hidden="true" />
+              내 문서 올리기
+            </button>
+            {loading ? (
+              <button
+                type="button"
+                onClick={stop}
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-btn bg-gray-800 text-white text-sm font-medium hover:bg-gray-900 transition-colors"
+              >
+                <Square size={13} fill="currentColor" aria-hidden="true" />
+                멈추기
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!question.trim()}
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-btn bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:bg-primary-disabled disabled:text-muted disabled:cursor-not-allowed transition-colors"
+              >
+                질문하기
+                <ArrowUp size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </form>
+
+        {/* 검색 범위 */}
+        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-gray-600">
+          <span>검색 범위</span>
+          <Badge variant="primary">
+            <Scale size={12} aria-hidden="true" /> 법령
+          </Badge>
+          <Link href="/documents?tab=shared" className="rounded-full">
+            <Badge variant="teal">
+              <Library size={12} aria-hidden="true" /> 공용 자료 {sharedCount}건
+            </Badge>
+          </Link>
+          <Link href="/documents?tab=mine" className="rounded-full">
+            <Badge variant="amber">
+              <FileText size={12} aria-hidden="true" /> 내 문서 {myDocs}건
+            </Badge>
+          </Link>
+        </p>
+
+        {!showResult && (
+          <div className="mt-5">
+            <p className="text-sm font-medium text-gray-700 mb-2">이렇게 물어보세요</p>
+            <div className="flex flex-wrap gap-2">
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => {
+                    setQuestion(ex)
+                    ask(ex)
+                  }}
+                  className="text-sm px-3.5 py-2 rounded-full border border-gray-300 bg-white text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* ── 답변 ─────────────────────────────────────────────────── */}
+      <div ref={answerRef} className="scroll-mt-4">
+        {showResult && (
+          <section aria-label="답변" className="rounded-card border border-gray-200 bg-white">
+            <div className="px-5 sm:px-7 py-4 border-b border-gray-200 bg-gray-100/60 rounded-t-card">
+              <p className="text-xs font-semibold text-gray-600">질문</p>
+              <p className="mt-0.5 text-base font-semibold text-gray-900 whitespace-pre-wrap break-words">
+                {asked}
+              </p>
+            </div>
+
+            <div className="px-5 sm:px-7 py-6" aria-live="polite" aria-busy={loading}>
+              {error ? (
+                <div role="alert" className="flex items-start gap-2 text-status-error-ink">
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">답변을 만들지 못했습니다.</p>
+                    <p className="text-sm mt-0.5">{error}</p>
+                    <button
+                      type="button"
+                      onClick={() => ask(asked)}
+                      className="mt-2 text-sm font-semibold underline underline-offset-2"
+                    >
+                      다시 시도
+                    </button>
+                  </div>
+                </div>
+              ) : answer ? (
+                <div className="prose-chat">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{answer}</ReactMarkdown>
+                </div>
+              ) : loading ? (
+                <p className="flex items-center gap-2 text-gray-600">
+                  <Spinner size="sm" /> 근거를 찾고 답변을 쓰는 중입니다…
+                </p>
+              ) : (
+                <p className="text-gray-600">답변이 중단되었습니다.</p>
+              )}
+
+              {/* 피드백 */}
+              {answer && !loading && qaLogId && (
+                <div className="mt-6 pt-4 border-t border-gray-200 flex flex-wrap items-center gap-2">
+                  {feedback ? (
+                    <span className="text-sm text-gray-700">의견 감사합니다.</span>
+                  ) : (
+                    <>
+                      <span className="text-sm text-gray-700 mr-1">답변이 도움이 됐나요?</span>
+                      <FeedbackButton onClick={() => sendFeedback('up')} icon={<ThumbsUp size={14} />}>
+                        도움됨
+                      </FeedbackButton>
+                      <FeedbackButton onClick={() => sendFeedback('down')} icon={<ThumbsDown size={14} />}>
+                        부정확
+                      </FeedbackButton>
+                      <FeedbackButton
+                        onClick={() => sendFeedback('insufficient')}
+                        icon={<AlertCircle size={14} />}
+                      >
+                        근거 부족
+                      </FeedbackButton>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 근거 */}
+            {sources.length > 0 && (
+              <div className="px-5 sm:px-7 py-5 border-t border-gray-200">
+                <h3 className="text-sm font-bold text-gray-900">답변에 쓴 근거 {sources.length}건</h3>
+                <div className="mt-3 space-y-4">
+                  <SourceGroup title="법령" count={lawSources.length}>
+                    {lawSources.map((s, i) => (
+                      <SourceItem
+                        key={`law-${i}`}
+                        badge={<Badge variant="primary">법령</Badge>}
+                        title={`「${s.law_name}」 ${s.article_no ?? ''}`.trim()}
+                        meta={s.source === 'source_only' ? '전문 미확인' : undefined}
+                        snippet={s.snippet}
+                      />
+                    ))}
+                  </SourceGroup>
+                  <SourceGroup title="공용 자료" count={sharedSources.length}>
+                    {sharedSources.map((s, i) => (
+                      <SourceItem
+                        key={`shared-${i}`}
+                        badge={<Badge variant="teal">공용</Badge>}
+                        title={s.document_name}
+                        snippet={s.snippet}
+                      />
+                    ))}
+                  </SourceGroup>
+                  <SourceGroup title="내 문서" count={personalSources.length}>
+                    {personalSources.map((s, i) => {
+                      const d = daysLeft(s.expires_at)
+                      return (
+                        <SourceItem
+                          key={`mine-${i}`}
+                          badge={<Badge variant="amber">내 문서</Badge>}
+                          title={s.document_name}
+                          meta={d != null ? `보관 D-${Math.max(d, 0)}` : undefined}
+                          snippet={s.snippet}
+                        />
+                      )
+                    })}
+                  </SourceGroup>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* ── 내 최근 질문 ──────────────────────────────────────────── */}
+      {recent.length > 0 && (
+        <section aria-labelledby="recent-heading">
+          <h2 id="recent-heading" className="flex items-center gap-2 text-base font-bold text-gray-900">
+            <History size={17} className="text-gray-500" aria-hidden="true" />
+            내 최근 질문
+          </h2>
+          <ul className="mt-3 rounded-card border border-gray-200 bg-white divide-y divide-gray-200">
+            {recent.map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setQuestion(r.question)
+                    ask(r.question)
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  className="w-full flex items-center justify-between gap-4 px-5 py-3.5 text-left hover:bg-gray-100 disabled:opacity-60 transition-colors first:rounded-t-card last:rounded-b-card"
+                >
+                  <span className="text-[15px] text-gray-900 line-clamp-1">{r.question}</span>
+                  <span className="text-xs text-gray-600 shrink-0">
+                    {new Date(r.created_at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <QuickUploadModal
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onUploaded={() => setMyDocs((n) => n + 1)}
+      />
+    </div>
+  )
+}
+
+function FeedbackButton({
+  onClick,
+  icon,
+  children,
+}: {
+  onClick: () => void
+  icon: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full border border-gray-300 text-gray-800 hover:bg-gray-100 transition-colors"
+    >
+      {icon}
+      {children}
+    </button>
+  )
+}
+
+function SourceGroup({
+  title,
+  count,
+  children,
+}: {
+  title: string
+  count: number
+  children: React.ReactNode
+}) {
+  if (count === 0) return null
+  return (
+    <div>
+      <p className="text-xs font-semibold text-gray-600 mb-1.5">
+        {title} {count}건
+      </p>
+      <ul className="grid gap-2 sm:grid-cols-2">{children}</ul>
+    </div>
+  )
+}
+
+function SourceItem({
+  badge,
+  title,
+  meta,
+  snippet,
+}: {
+  badge: React.ReactNode
+  title: string
+  meta?: string
+  snippet: string
+}) {
+  return (
+    <li className="p-3 rounded-lg border border-gray-200 bg-gray-100/50">
+      <div className="flex items-start gap-2">
+        <span className="shrink-0 mt-px">{badge}</span>
+        <p className="text-sm font-semibold text-gray-900 break-words min-w-0">{title}</p>
+      </div>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-gray-600 line-clamp-2">{snippet}</p>
+      {meta && <p className="mt-1 text-xs font-medium text-gray-600">{meta}</p>}
+    </li>
+  )
+}

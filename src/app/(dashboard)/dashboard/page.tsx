@@ -1,154 +1,141 @@
 export const dynamic = 'force-dynamic'
 
-import { createClient } from '@/lib/supabase/server'
-import { getCurrentUser, getCurrentProfile } from '@/lib/supabase/auth'
-import { Header } from '@/components/layout/Header'
-import { Card } from '@/components/ui/Card'
-import { FileText, MessageSquare, CheckCircle, Clock, Scale } from 'lucide-react'
 import Link from 'next/link'
-import type { ChatSession } from '@/types/database.types'
+import { redirect } from 'next/navigation'
+import { ArrowRight, BookOpen } from 'lucide-react'
+import { getCurrentUser, getCurrentProfile } from '@/lib/supabase/auth'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { Header } from '@/components/layout/Header'
+import { Badge } from '@/components/ui/Badge'
+import { AskPanel, type RecentQuestion } from '@/components/ai/AskPanel'
+import type { LegalCategory } from '@/types/law.types'
 
-export default async function DashboardPage() {
-  const supabase = await createClient()
+const CATEGORY_ORDER: LegalCategory[] = [
+  '비용', '계획', '문화유산', '환경', '재해', '개발', '안전', '군사', '건축', '해양', '참고',
+]
+
+const CATEGORY_LABEL: Record<LegalCategory, string> = {
+  비용: '비용 관련',
+  계획: '계획',
+  문화유산: '문화유산',
+  환경: '환경',
+  재해: '재해',
+  개발: '개발',
+  안전: '안전',
+  군사: '군사',
+  건축: '건축',
+  해양: '해양',
+  참고: '참고사항',
+}
+
+interface TopicRow {
+  id: string
+  category: LegalCategory
+  title: string
+  ord: number
+}
+
+/** 같은 질문을 여러 번 한 경우 한 번만 보여준다. */
+function dedupeRecent(rows: RecentQuestion[], limit: number): RecentQuestion[] {
+  const seen = new Set<string>()
+  const out: RecentQuestion[] = []
+  for (const r of rows) {
+    const key = r.question.replace(/\s+/g, '')
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(r)
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+/**
+ * 첫 화면 = AI 질문.
+ * 질문 창 → 답변·근거 → 내 최근 질문 → 주제별 가이드 순서로 한 화면에 둔다.
+ */
+export default async function AskHomePage() {
   const [user, profile] = await Promise.all([getCurrentUser(), getCurrentProfile()])
+  if (!user) redirect('/login')
 
-  const [
-    { data: sessions },
-    { count: totalDocs },
-    { count: readyDocs },
-    { count: processingDocs },
-    { count: totalChats },
-  ] = await Promise.all([
-    supabase.from('chat_sessions').select('id, title, message_count, last_message_at, created_at, updated_at').eq('user_id', user!.id).order('updated_at', { ascending: false }).limit(3),
-    supabase.from('documents').select('*', { count: 'exact', head: true }).eq('user_id', user!.id),
-    supabase.from('documents').select('*', { count: 'exact', head: true }).eq('user_id', user!.id).eq('status', 'ready'),
-    supabase.from('documents').select('*', { count: 'exact', head: true }).eq('user_id', user!.id).in('status', ['uploading', 'processing']),
-    supabase.from('chat_sessions').select('*', { count: 'exact', head: true }).eq('user_id', user!.id),
+  // 모든 조회는 로그인 사용자 id 로 범위를 좁힌 관리 클라이언트로 한다.
+  const db = createAdminClient()
+  const nowIso = new Date().toISOString()
+
+  const [shared, mine, recentRes, topicsRes] = await Promise.all([
+    db.from('documents').select('id', { count: 'exact', head: true }).eq('scope', 'shared').eq('status', 'ready'),
+    db
+      .from('documents')
+      .select('id', { count: 'exact', head: true })
+      .eq('scope', 'personal')
+      .eq('user_id', user.id)
+      .eq('status', 'ready')
+      .gt('expires_at', nowIso),
+    db
+      .from('qa_logs')
+      .select('id, question, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    db.from('legal_topics').select('id, category, title, ord').order('ord', { ascending: true }),
   ])
 
-  const chatSessions = (sessions || []) as ChatSession[]
+  const recent = dedupeRecent((recentRes.data ?? []) as RecentQuestion[], 5)
+  const topics = (topicsRes.data ?? []) as TopicRow[]
+  const grouped = CATEGORY_ORDER.map((cat) => ({
+    cat,
+    list: topics.filter((t) => t.category === cat),
+  })).filter((g) => g.list.length > 0)
+
+  const userName = profile?.full_name || user.email?.split('@')[0] || '사용자'
 
   return (
     <div>
-      <Header
-        title="KRC 조사설계 법령 및 인허가 검토 가이드"
-        subtitle={`안녕하세요, ${profile?.full_name || user?.email?.split('@')[0]}님 환영합니다`}
-        rightLabel="한국농어촌공사 기후대응처"
-      />
-      <div className="max-w-container mx-auto px-6 py-6">
+      <Header title="AI 질문" rightLabel="한국농어촌공사 기후대응처" subtitle="KRC 조사설계 법령 및 인허가 검토 가이드" />
+      <div className="max-w-[880px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <AskPanel
+          userName={userName}
+          sharedCount={shared.count ?? 0}
+          myCount={mine.count ?? 0}
+          recent={recent}
+        />
 
-        {/* Welcome */}
-        <div className="mb-6">
-          <p className="text-sm text-gray-500">
-            조사설계 추진 관련 궁금한 사항을 검색하거나 AI에게 질문해보세요.
-          </p>
-        </div>
-
-        {/* Legal Q&A entry */}
-        <Card padding="md" className="mb-6">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-primary-light rounded-lg flex items-center justify-center shrink-0">
-                <Scale size={20} className="text-primary" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900">법령 Q&amp;A</h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  조사설계 관계법령·조문을 근거로 답변합니다.
-                </p>
-              </div>
+        {/* 주제별 가이드 — 질문이 떠오르지 않을 때 훑어보는 목록 */}
+        {grouped.length > 0 && (
+          <section aria-labelledby="guide-heading" className="mt-10">
+            <h2 id="guide-heading" className="flex items-center gap-2 text-base font-bold text-gray-900">
+              <BookOpen size={17} className="text-gray-500" aria-hidden="true" />
+              주제별 가이드
+            </h2>
+            <p className="mt-1 text-sm text-gray-600">업무 항목별로 관련 법령을 정리한 안내입니다.</p>
+            <div className="mt-4 space-y-5">
+              {grouped.map(({ cat, list }) => (
+                <div key={cat}>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                    {CATEGORY_LABEL[cat]}
+                    <Badge>{list.length}</Badge>
+                  </h3>
+                  <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {list.map((t) => (
+                      <li key={t.id}>
+                        <Link
+                          href={`/legal/${t.id}`}
+                          className="group flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-gray-200 bg-white hover:border-primary-600 transition-colors"
+                        >
+                          <span className="text-[15px] text-gray-900 line-clamp-1">{t.title}</span>
+                          <ArrowRight
+                            size={15}
+                            className="shrink-0 text-gray-400 group-hover:text-primary-700"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
-            <Link
-              href="/legal"
-              className="shrink-0 inline-flex items-center px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-90 transition-opacity"
-            >
-              질문하기
-            </Link>
-          </div>
-        </Card>
-
-        {/* KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <Card padding="md">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs text-gray-500 font-medium">전체 문서</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">{totalDocs ?? 0}</p>
-              </div>
-              <div className="w-9 h-9 bg-primary-light rounded-lg flex items-center justify-center">
-                <FileText size={18} className="text-primary" />
-              </div>
-            </div>
-          </Card>
-          <Card padding="md">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs text-gray-500 font-medium">준비 완료</p>
-                <p className="text-2xl font-bold text-status-success mt-1">{readyDocs ?? 0}</p>
-              </div>
-              <div className="w-9 h-9 bg-status-success-light rounded-lg flex items-center justify-center">
-                <CheckCircle size={18} className="text-status-success" />
-              </div>
-            </div>
-          </Card>
-          <Card padding="md">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs text-gray-500 font-medium">처리 중</p>
-                <p className="text-2xl font-bold text-status-warning mt-1">{processingDocs ?? 0}</p>
-              </div>
-              <div className="w-9 h-9 bg-status-warning-light rounded-lg flex items-center justify-center">
-                <Clock size={18} className="text-status-warning" />
-              </div>
-            </div>
-          </Card>
-          <Card padding="md">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs text-gray-500 font-medium">AI 대화</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">{totalChats ?? 0}</p>
-              </div>
-              <div className="w-9 h-9 bg-primary-light rounded-lg flex items-center justify-center">
-                <MessageSquare size={18} className="text-primary" />
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        {/* Recent chats */}
-        <Card padding="none">
-          <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-            <h3 className="font-semibold text-gray-900">최근 AI 채팅</h3>
-            <Link href="/legal" className="text-sm text-primary hover:underline">더 보기</Link>
-          </div>
-          <div className="divide-y divide-gray-50">
-            {chatSessions.length === 0 ? (
-              <div className="px-6 py-8 text-center text-sm text-gray-400">
-                아직 대화가 없습니다.{' '}
-                <Link href="/legal" className="text-primary hover:underline">AI에게 질문하기</Link>
-              </div>
-            ) : (
-              chatSessions.map((session) => (
-                <Link key={session.id} href={`/chat/${session.id}`} className="block px-6 py-3.5 hover:bg-gray-50 transition-colors">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900 truncate">{session.title}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">
-                        메시지 {session.message_count}개 · {
-                          session.last_message_at
-                            ? new Date(session.last_message_at).toLocaleDateString('ko-KR')
-                            : new Date(session.created_at).toLocaleDateString('ko-KR')
-                        }
-                      </p>
-                    </div>
-                    <MessageSquare size={16} className="text-gray-300 shrink-0" />
-                  </div>
-                </Link>
-              ))
-            )}
-          </div>
-        </Card>
-
+          </section>
+        )}
       </div>
     </div>
   )

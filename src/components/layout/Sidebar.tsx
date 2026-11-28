@@ -3,15 +3,14 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { Settings, LogOut, ShieldCheck, Scale } from 'lucide-react'
+import { LogOut, ShieldCheck, Scale } from 'lucide-react'
 import { clsx } from 'clsx'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 
 const NAV_ITEMS = [
-  { href: '/dashboard', label: '홈', iconSrc: '/icons/nav-home.png', adminOnly: false },
-  { href: '/legal', label: '법령AI', iconSrc: '/icons/nav-legal-ai.png', adminOnly: false },
-  { href: '/documents', label: '문서', iconSrc: '/icons/nav-documents.png', adminOnly: false },
+  { href: '/dashboard', label: 'AI 질문', iconSrc: '/icons/nav-legal-ai.png', adminOnly: false },
+  { href: '/documents', label: '자료실', iconSrc: '/icons/nav-documents.png', adminOnly: false },
 ]
 
 interface SidebarProps {
@@ -19,12 +18,9 @@ interface SidebarProps {
 }
 
 function isNavActive(href: string, pathname: string): boolean {
-  if (href === '/ai') {
-    return (
-      pathname === '/ai' ||
-      pathname.startsWith('/ai/') ||
-      pathname.startsWith('/chat')
-    )
+  // 주제별 가이드 상세(/legal/...)는 AI 질문 메뉴에 속한다.
+  if (href === '/dashboard') {
+    return pathname === '/dashboard' || pathname.startsWith('/legal')
   }
   return pathname === href || pathname.startsWith(`${href}/`)
 }
@@ -43,7 +39,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
     <aside className="hidden md:flex fixed top-0 left-0 h-screen w-sidebar bg-white border-r border-gray-200 flex-col z-30">
       {/* Org label + Logo */}
       <div className="px-5 py-5 border-b border-gray-100">
-        <p className="text-[10px] font-medium text-gray-400 tracking-wide leading-tight mb-2">
+        <p className="text-[11px] font-medium text-gray-500 tracking-wide leading-tight mb-2">
           한국농어촌공사 기후대응처
         </p>
         <div className="flex items-center gap-2.5">
@@ -70,10 +66,11 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
             <Link
               key={href}
               href={href}
+              aria-current={isActive ? 'page' : undefined}
               className={clsx(
                 'flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium transition-colors',
                 isActive
-                  ? 'bg-primary-light text-primary'
+                  ? 'bg-primary-light text-primary-700 font-semibold'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
@@ -96,7 +93,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
         {/* Admin menu */}
         {role === 'admin' && (
           <div className="pt-3 mt-3 border-t border-gray-100">
-            <p className="px-3 pb-1.5 text-xs font-semibold text-gray-400 uppercase tracking-wide">
+            <p className="px-3 pb-1.5 text-xs font-semibold text-gray-500 tracking-wide">
               관리자
             </p>
             <Link
@@ -104,7 +101,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
               className={clsx(
                 'flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium transition-colors',
                 pathname === '/admin' || (pathname.startsWith('/admin/') && !pathname.startsWith('/admin/legal'))
-                  ? 'bg-primary-light text-primary'
+                  ? 'bg-primary-light text-primary-700 font-semibold'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
@@ -116,7 +113,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
               className={clsx(
                 'flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium transition-colors',
                 pathname.startsWith('/admin/legal')
-                  ? 'bg-primary-light text-primary'
+                  ? 'bg-primary-light text-primary-700 font-semibold'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
@@ -129,13 +126,6 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
 
       {/* Bottom actions */}
       <div className="px-3 py-4 border-t border-gray-100 space-y-0.5">
-        <Link
-          href="/settings"
-          className="flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"
-        >
-          <Settings size={18} />
-          설정
-        </Link>
         <button
           onClick={handleSignOut}
           className="w-full flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"

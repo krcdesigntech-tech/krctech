@@ -1,7 +1,15 @@
 import { clsx } from 'clsx'
 import type { DocumentCategory, DocumentStatus } from '@/types/database.types'
 
-type BadgeVariant = 'default' | 'primary' | 'success' | 'warning' | 'error' | 'info'
+type BadgeVariant =
+  | 'default'
+  | 'primary'
+  | 'success'
+  | 'warning'
+  | 'error'
+  | 'info'
+  | 'teal'
+  | 'amber'
 
 interface BadgeProps {
   variant?: BadgeVariant
@@ -11,19 +19,22 @@ interface BadgeProps {
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  default: 'bg-gray-100 text-gray-600',
-  primary: 'bg-primary-light text-primary',
-  success: 'bg-status-success-light text-status-success',
-  warning: 'bg-status-warning-light text-status-warning',
-  error: 'bg-status-error-light text-status-error',
-  info: 'bg-status-info-light text-status-info',
+  // 옅은 배경 + 진한 글자(ink)로 대비 4.5:1 이상을 맞춘다.
+  default: 'bg-gray-100 text-gray-700',
+  primary: 'bg-primary-light text-primary-700',
+  success: 'bg-status-success-light text-status-success-ink',
+  warning: 'bg-status-warning-light text-status-warning-ink',
+  error: 'bg-status-error-light text-status-error-ink',
+  info: 'bg-status-info-light text-status-info-ink',
+  teal: 'bg-accent-teal-light text-accent-teal-ink',
+  amber: 'bg-accent-amber-light text-accent-amber-ink',
 }
 
 export function Badge({ variant = 'default', size = 'sm', children, className }: BadgeProps) {
   return (
     <span
       className={clsx(
-        'inline-flex items-center font-medium rounded-full',
+        'inline-flex items-center gap-1 font-medium rounded-full whitespace-nowrap',
         size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm',
         variantClasses[variant],
         className

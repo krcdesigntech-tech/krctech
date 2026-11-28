@@ -17,13 +17,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-surface-soft">
       <PageViewTracker />
       <Sidebar role={role} />
-      <div className="md:pl-sidebar pb-16 md:pb-0">
+      <div className="md:pl-sidebar pb-20 md:pb-0">
         {children}
       </div>
-      <MobileNav />
+      <MobileNav role={role} />
     </div>
   )
 }
