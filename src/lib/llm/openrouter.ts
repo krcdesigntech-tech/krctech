@@ -15,6 +15,7 @@ import {
   OPENROUTER_RETRY_WAIT_MS,
 } from './openrouter-models'
 import { GROQ_BASE, GROQ_MODELS } from './groq-models'
+import { claudeStream, claudeText, isClaudeEnabled } from './anthropic'
 
 export type LlmMessage = {
   role: 'user' | 'assistant' | 'system'
@@ -80,6 +81,11 @@ export async function* generateStream(
   messages: LlmMessage[],
   maxTokens = 1024
 ): AsyncGenerator<string> {
+  // LLM_PROVIDER=claude 이면 Claude 엔진 사용 (변수 제거 시 기존 체인으로 복귀).
+  if (isClaudeEnabled()) {
+    yield* claudeStream(messages, maxTokens)
+    return
+  }
   const combos = chain()
   if (!combos.length) throw new Error('생성 제공자 키가 없습니다 (GROQ_API_KEY / OPENROUTER_API_KEY).')
   let lastErr = 'unknown'
@@ -153,6 +159,7 @@ async function* parseSseStream(body: ReadableStream<Uint8Array>): AsyncGenerator
 
 /** 비스트리밍 누적 텍스트. 동일 제공자 체인 사용. */
 export async function generateText(messages: LlmMessage[], maxTokens = 1024): Promise<string> {
+  if (isClaudeEnabled()) return claudeText(messages, maxTokens)
   const combos = chain()
   if (!combos.length) throw new Error('생성 제공자 키가 없습니다 (GROQ_API_KEY / OPENROUTER_API_KEY).')
   let lastErr = 'unknown'

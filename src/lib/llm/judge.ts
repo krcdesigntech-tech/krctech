@@ -12,6 +12,7 @@ import {
   OPENROUTER_RETRY_WAIT_MS,
 } from './openrouter-models'
 import type { LlmMessage } from './openrouter'
+import { claudeText, isClaudeEnabled } from './anthropic'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -23,6 +24,8 @@ function key(): string {
 
 /** OpenRouter 체인만으로 비스트리밍 생성. */
 export async function judgeText(messages: LlmMessage[], maxTokens = 512): Promise<string> {
+  // LLM_PROVIDER=claude 이면 판정도 Claude 로 (변수 제거 시 OpenRouter 로 복귀).
+  if (isClaudeEnabled()) return claudeText(messages, maxTokens)
   let lastErr = 'unknown'
   for (let pass = 0; pass < OPENROUTER_PASSES; pass++) {
     if (pass > 0) await sleep(OPENROUTER_RETRY_WAIT_MS)
