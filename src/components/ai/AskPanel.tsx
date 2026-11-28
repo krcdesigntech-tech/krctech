@@ -17,6 +17,7 @@ import {
   History,
   BookOpen,
   Building2,
+  Waves,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Spinner } from '@/components/ui/Spinner'
@@ -82,12 +83,39 @@ interface Props {
   initialQuestion?: string
 }
 
-const EXAMPLES = [
-  '지표조사 대상과 근거 조문은?',
-  '전략환경영향평가 대상계획은?',
-  '하천점용허가 신청 근거는?',
-  '필댐 여유고 기준은?',
-  '용천 저수지 총저수량은?',
+/**
+ * 분야별 예시 질문. 실무요령·시설 예시는 운영 자료로 근거가 실제로 잡히는 것만 골랐다
+ * (시설은 전국에 같은 이름이 하나뿐인 곳 — 이름이 겹치면 답이 여러 곳으로 갈린다).
+ */
+const EXAMPLE_GROUPS: Array<{ key: string; label: string; desc: string; icon: typeof Scale; questions: string[] }> = [
+  {
+    key: 'law',
+    label: '법령·인허가',
+    desc: '법제처 조문',
+    icon: Scale,
+    questions: ['지표조사 대상과 근거 조문은?', '전략환경영향평가 대상계획은?', '하천점용허가 신청 근거는?'],
+  },
+  {
+    key: 'design',
+    label: '설계 기준',
+    desc: '조사설계실무요령',
+    icon: BookOpen,
+    questions: ['필댐 여유고 기준은?', '양수장 펌프 대수 결정 기준은?', '경지정리 표준구획 크기는?', '취입보 월류수심 기준은?'],
+  },
+  {
+    key: 'hydro',
+    label: '수문',
+    desc: '실무요령 제5편',
+    icon: Waves,
+    questions: ['설계홍수량 산정 방법은?', '확률강우량 산정 절차는?'],
+  },
+  {
+    key: 'facility',
+    label: '시설 제원',
+    desc: '농업기반시설 시설제원',
+    icon: Building2,
+    questions: ['병산 저수지 제원은?', '구하 방조제 길이와 높이는?'],
+  },
 ]
 
 const MAX_QUESTION = 2000
@@ -292,21 +320,33 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
         </p>
 
         {!showResult && (
-          <div className="mt-5">
-            <p className="text-sm font-medium text-gray-700 mb-2">이렇게 물어보세요</p>
-            <div className="flex flex-wrap gap-2">
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex}
-                  type="button"
-                  onClick={() => {
-                    setQuestion(ex)
-                    ask(ex)
-                  }}
-                  className="text-sm px-3.5 py-2 rounded-full border border-gray-300 bg-white text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors"
-                >
-                  {ex}
-                </button>
+          <div className="mt-6">
+            <p className="text-sm font-medium text-gray-700 mb-3">이렇게 물어보세요</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {EXAMPLE_GROUPS.map(({ key, label, desc, icon: Icon, questions }) => (
+                <div key={key} className="rounded-card border border-gray-200 bg-white px-4 py-3">
+                  <p className="flex items-baseline gap-2">
+                    <Icon size={15} className="self-center text-gray-500 shrink-0" aria-hidden="true" />
+                    <span className="text-sm font-semibold text-gray-900">{label}</span>
+                    <span className="text-xs text-gray-600">{desc}</span>
+                  </p>
+                  <ul className="mt-2 flex flex-wrap gap-1.5">
+                    {questions.map((ex) => (
+                      <li key={ex}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuestion(ex)
+                            ask(ex)
+                          }}
+                          className="text-left text-sm px-3 py-1.5 rounded-full border border-gray-300 bg-white text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors"
+                        >
+                          {ex}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
             </div>
           </div>
