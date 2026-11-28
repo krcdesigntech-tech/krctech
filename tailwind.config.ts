@@ -83,8 +83,8 @@ const config: Config = {
         white: "#faf9f5",
       },
       fontFamily: {
-        sans: ["Hakgyoansim Allimjang", "var(--font-noto)", "Noto Sans KR", "sans-serif"],
-        serif: ["Hakgyoansim Allimjang", "var(--font-noto)", "Noto Sans KR", "sans-serif"],
+        sans: ["Hakgyoansim Allimjang", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "sans-serif"],
+        serif: ["Hakgyoansim Allimjang", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "sans-serif"],
       },
       borderRadius: {
         card: "12px",

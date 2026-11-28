@@ -25,7 +25,7 @@
 }
 
 body {
-  font-family: 'Hakgyoansim Allimjang', var(--font-noto), 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Hakgyoansim Allimjang', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: #faf9f5;
   color: #141413;
   -webkit-font-smoothing: antialiased;
@@ -35,7 +35,7 @@ body {
 /* Display headings use the same brand font, tracked slightly tighter */
 @layer base {
   h1, h2, h3 {
-    font-family: 'Hakgyoansim Allimjang', var(--font-noto), 'Noto Sans KR', sans-serif;
+    font-family: 'Hakgyoansim Allimjang', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
     letter-spacing: -0.01em;
   }
 }
