@@ -1,3 +1,6 @@
+/* 본문용 Pretendard (가변 굵기 — 긴 글에서 보통·굵게를 또렷이 구분). @import 는 맨 앞에 와야 한다 */
+@import url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -74,11 +77,22 @@ body {
   border-radius: 4px;
 }
 
+/*
+ * 긴 글(AI 답변·실무요령 본문)은 Pretendard 로.
+ * 학교안심 알림장은 보통(R)·굵게(B) 두 굵기뿐이고 보통도 획이 두꺼워, 긴 글에서 강조와 본문이 구분되지 않는다.
+ * 본문 400 · 강조 700 · 제목 700 으로 위계를 둔다.
+ */
+.prose-chat, .guide-content {
+  font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+
 /* 답변 본문 — 읽기 편한 크기·줄간격·폭 */
 .prose-chat {
   font-size: 1rem;
   line-height: 1.75;
-  color: #252523;
+  color: #3d3d3a;
   max-width: 720px;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -97,6 +111,8 @@ body {
 .prose-chat h3, .prose-chat h4 { font-size: 1rem; }
 .prose-chat p { margin-bottom: 0.875rem; }
 .prose-chat strong { font-weight: 700; color: #141413; }
+.prose-chat li::marker { color: #8e8b82; }
+.prose-chat h1, .prose-chat h2, .prose-chat h3, .prose-chat h4 { font-family: inherit; }
 .prose-chat a { color: #8a4732; text-decoration: underline; text-underline-offset: 2px; }
 .prose-chat ul, .prose-chat ol {
   padding-left: 1.375rem;
@@ -152,7 +168,7 @@ body {
 .prose-chat th { background: #f5f0e8; font-weight: 700; color: #141413; }
 
 /* ── 조사설계실무요령 본문 ─────────────────────────────────────────── */
-.guide-content { font-size: 1rem; line-height: 1.85; color: #252523; }
+.guide-content { font-size: 1rem; line-height: 1.85; color: #3d3d3a; }
 .guide-content .guide-p { margin: 0 0 0.7rem; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
 .guide-content .guide-item { padding-left: 1.1rem; text-indent: -1.1rem; }
 .guide-content .guide-sub { font-weight: 700; color: #141413; margin-top: 1.1rem; }
