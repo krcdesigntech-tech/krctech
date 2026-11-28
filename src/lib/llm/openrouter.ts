@@ -2,7 +2,7 @@
  * 답변 생성 (서버 전용) — OpenAI 호환 멀티 제공자 폴백.
  *
  * 제공자 순서: Groq(무료·고한도) → OpenRouter(무료 체인 + 유료 폴백).
- * 키가 없는 제공자는 자동 건너뛴다. 임베딩은 HuggingFace(`@/lib/llm/hf-embeddings`).
+ * 키가 없는 제공자는 자동 건너뛴다. 임베딩은 bge-m3(`@/lib/llm/hf-embeddings`)이고, HuggingFace 크레딧이 없으면 OpenRouter로 이어간다.
  *
  * 시그니처는 기존과 호환: `generateStream`, `generateText`, `LlmMessage`.
  * (파일명은 호환을 위해 유지)

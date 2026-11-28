@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
     queryEmbedding = await embedQuery(q)
   } catch (e) {
     return NextResponse.json(
-      { error: `임베딩 오류(HuggingFace): ${(e as Error).message}` },
+      { error: `임베딩 오류: ${(e as Error).message}` },
       { status: 502 }
     )
   }
