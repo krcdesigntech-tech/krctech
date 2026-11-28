@@ -1,20 +1,28 @@
 /**
  * 답변 생성 — Claude(Anthropic) 엔진 (서버 전용).
  *
- * `LLM_PROVIDER=claude` 일 때만 사용된다. 변수를 지우거나 다른 값으로 두면
- * 기존 Groq → OpenRouter 체인(`./openrouter`)으로 돌아간다.
+ * 질문 엔진은 `LLM_PROVIDER=claude` 일 때만 이 모듈을 탄다. 변수를 지우거나
+ * 다른 값으로 두면 기존 Groq → OpenRouter 체인(`./openrouter`)으로 돌아간다.
+ * 보고서에서 사업 칸을 채우는 경로는 그 설정과 상관없이 이 모듈을 호출한다.
  *
  * 환경 변수
  *   LLM_PROVIDER=claude          엔진 스위치
  *   ANTHROPIC_API_KEY            API 키 (없으면 CLAUDE321 → CLAUDE123 순으로 사용)
- *   CLAUDE_MODEL                 기본 claude-sonnet-5-5
  *   CLAUDE_EFFORT                low | medium | high | xhigh | max (기본 medium)
+ *
+ * 모델은 claude-sonnet-5-5 로 고정한다. 환경 변수로 바꾸지 않는다.
  */
 
 import Anthropic from '@anthropic-ai/sdk'
 import type { LlmMessage } from './openrouter'
 
-const DEFAULT_MODEL = 'claude-sonnet-5-5'
+/** 모든 Claude 호출이 쓰는 모델. */
+export const CLAUDE_MODEL = 'claude-sonnet-5-5'
+
+export function claudeModelName(): string {
+  return CLAUDE_MODEL
+}
+
 type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export function isClaudeEnabled(): boolean {
@@ -31,10 +39,6 @@ let client: Anthropic | null = null
 function getClient(): Anthropic {
   if (!client) client = new Anthropic({ apiKey: apiKey() })
   return client
-}
-
-function model(): string {
-  return process.env.CLAUDE_MODEL?.trim() || DEFAULT_MODEL
 }
 
 function effort(fallback: Effort): Effort {
@@ -72,7 +76,7 @@ function toClaude(messages: LlmMessage[]): {
 function params(messages: LlmMessage[], maxTokens: number, defaultEffort: Effort) {
   const { system, messages: msgs } = toClaude(messages)
   return {
-    model: model(),
+    model: claudeModelName(),
     max_tokens: Math.max(maxTokens, 16000),
     ...(system ? { system } : {}),
     messages: msgs,
