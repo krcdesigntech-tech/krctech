@@ -1,5 +1,7 @@
 import { cache } from 'react'
 import { createClient } from './server'
+import { createAdminClient } from './admin'
+import type { UserRole } from '@/types/database.types'
 
 /**
  * 한 요청(렌더) 안에서 getUser() / profile 조회를 중복 호출하지 않도록 React cache로 메모이즈한다.
@@ -13,14 +15,28 @@ export const getCurrentUser = cache(async () => {
   return user
 })
 
+/**
+ * 프로필은 관리 클라이언트로 읽는다. id 는 위에서 검증된 로그인 사용자 것만 쓰므로 안전하고,
+ * profiles RLS 정책 상태와 무관하게 역할 판정이 동작한다.
+ */
 export const getCurrentProfile = cache(async () => {
   const user = await getCurrentUser()
   if (!user) return null
-  const supabase = await createClient()
-  const { data } = await supabase
+  const { data } = await createAdminClient()
     .from('profiles')
     .select('full_name, role')
     .eq('id', user.id)
-    .single()
-  return data
+    .maybeSingle()
+  return data as { full_name: string | null; role: UserRole } | null
 })
+
+/** 검증된 사용자 id 의 역할. 프로필이 없으면 engineer. */
+export async function getUserRole(userId: string): Promise<UserRole> {
+  const { data } = await createAdminClient()
+    .from('profiles')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle()
+  const role = (data as { role?: UserRole } | null)?.role
+  return role === 'admin' || role === 'manager' ? role : 'engineer'
+}

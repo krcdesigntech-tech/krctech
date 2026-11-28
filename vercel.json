@@ -7,12 +7,17 @@
     "src/app/api/legal/admin/sync-pdf/route.ts": { "maxDuration": 60 },
     "src/app/api/legal/admin/ingest-source/route.ts": { "maxDuration": 300 },
     "src/app/api/legal/admin/refresh-all/route.ts": { "maxDuration": 300 },
+    "src/app/api/documents/cleanup/route.ts": { "maxDuration": 60 },
     "src/app/api/**/*.ts": { "maxDuration": 15 }
   },
   "crons": [
     {
       "path": "/api/legal/admin/refresh-all",
       "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/documents/cleanup",
+      "schedule": "0 19 * * *"
     }
   ]
 }
