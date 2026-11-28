@@ -127,12 +127,18 @@ export interface ChunkRow {
 }
 
 const KEYWORD_POINTS = 3
-const TITLE_POINTS = 1
+/** 조 제목에 핵심어가 있으면 그 조가 바로 그 주제를 다루는 조문일 가능성이 높다. */
+const TITLE_POINTS = 5
 const LAW_POINTS = 4
-const ARTICLE_POINTS = 5
+/** 조문 번호를 직접 물은 경우에는 그 조문이 맨 앞에 와야 한다. */
+const ARTICLE_POINTS = 20
+
+/** 계획의 첫 핵심어가 가장 중요하다(질문의 중심 낱말). */
+const keywordWeight = (index: number) => (index === 0 ? 2 : 1)
 
 function maxScore(plan: SearchPlan): number {
-  return plan.keywords.length * (KEYWORD_POINTS + TITLE_POINTS) + LAW_POINTS + ARTICLE_POINTS
+  const kw = plan.keywords.reduce((sum, _, i) => sum + keywordWeight(i) * (KEYWORD_POINTS + TITLE_POINTS), 0)
+  return kw + LAW_POINTS + ARTICLE_POINTS
 }
 
 /** 0 이면 근거로 쓰지 않는다. 지정 법령·조문만 맞고 핵심어가 하나도 없으면 0. */
@@ -141,18 +147,18 @@ export function scoreChunk(chunk: ChunkRow, plan: SearchPlan, plannedLawIds: Set
   const title = norm(chunk.article_title ?? '')
   let score = 0
   let keywordHits = 0
-  for (const kw of plan.keywords) {
+  plan.keywords.forEach((kw, i) => {
     const k = norm(kw)
-    if (!k) continue
+    if (!k) return
     if (content.includes(k)) {
-      score += KEYWORD_POINTS
+      score += keywordWeight(i) * KEYWORD_POINTS
       keywordHits++
     }
     if (title.includes(k)) {
-      score += TITLE_POINTS
+      score += keywordWeight(i) * TITLE_POINTS
       keywordHits++
     }
-  }
+  })
   const article = norm(chunk.article_no ?? '')
   const articleHit = !!article && plan.articles.some((a) => norm(a) === article)
   // 조문을 콕 집어 물은 경우는 핵심어가 없어도 근거로 쓴다.

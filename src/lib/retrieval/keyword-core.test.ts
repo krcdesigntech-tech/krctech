@@ -78,8 +78,15 @@ test('scoreChunk / rankChunks: 핵심어·지정 법령·조문 일치 순으로
   assert.ok(scoreChunk(other, plan, lawIds) > scoreChunk(none, plan, lawIds))
   assert.equal(scoreChunk(none, plan, lawIds), 0)
   const ranked = rankChunks([none, other, sameLaw, exact, exact], plan, lawIds, 3)
-  assert.deepEqual(ranked.map((r) => r.chunk.id), ['a', 'b', 'c']) // 지정 법령 우선, 중복 제거, 0점 제외
+  assert.deepEqual(ranked.map((r) => r.chunk.id), ['a', 'c', 'b']) // 중심 낱말이 맞는 조문 우선, 중복 제거, 0점 제외
   assert.ok(ranked[0].score <= 1 && ranked[0].score > 0)
+})
+
+test('scoreChunk: 조 제목에 중심 낱말이 있는 조문이 낱말만 많이 나오는 조문보다 앞선다', () => {
+  const plan = { laws: [], articles: [], keywords: ['지표조사', '매장유산', '건설공사', '사업면적'] }
+  const titled = { id: 't', law_id: 'L', article_no: '제6조', article_title: '매장유산 지표조사', content: '건설공사의 시행자는 지표조사를 하여야 한다.' }
+  const wordy = { id: 'w', law_id: 'L', article_no: '제24조', article_title: '조사기관의 등록', content: '지표조사 매장유산 건설공사 사업면적 ...' }
+  assert.ok(scoreChunk(titled, plan, new Set()) > scoreChunk(wordy, plan, new Set()))
 })
 
 test('escapeLike: LIKE 특수문자를 문자 그대로 찾도록 처리', () => {
