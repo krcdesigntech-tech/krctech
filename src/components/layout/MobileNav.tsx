@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
-import { ClipboardList, LogOut, ShieldCheck } from 'lucide-react'
+import { BookOpen, ClipboardList, LogOut, ShieldCheck } from 'lucide-react'
 import { clsx } from 'clsx'
 import { createClient } from '@/lib/supabase/client'
 
@@ -14,6 +14,7 @@ interface Props {
 const NAV_ITEMS: Array<{ href: string; label: string; iconSrc?: string }> = [
   { href: '/projects', label: '내 사업' },
   { href: '/dashboard', label: 'AI 질문', iconSrc: '/icons/nav-legal-ai.png' },
+  { href: '/guidelines', label: '실무요령' },
   { href: '/documents', label: '자료실', iconSrc: '/icons/nav-documents.png' },
 ]
 
@@ -66,6 +67,8 @@ export function MobileNav({ role = 'engineer' }: Props) {
                   isActive ? 'opacity-100' : 'opacity-75'
                 )}
               />
+            ) : item.href === '/guidelines' ? (
+              <BookOpen size={22} aria-hidden="true" />
             ) : (
               <ClipboardList size={22} aria-hidden="true" />
             )}

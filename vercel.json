@@ -8,6 +8,8 @@
     "src/app/api/legal/admin/ingest-source/route.ts": { "maxDuration": 300 },
     "src/app/api/legal/admin/refresh-all/route.ts": { "maxDuration": 300 },
     "src/app/api/documents/cleanup/route.ts": { "maxDuration": 60 },
+    "src/app/api/guidelines/sync/route.ts": { "maxDuration": 300 },
+    "src/app/api/guidelines/facilities/export/route.ts": { "maxDuration": 30 },
     "src/app/api/**/*.ts": { "maxDuration": 15 }
   },
   "crons": [
@@ -18,6 +20,10 @@
     {
       "path": "/api/documents/cleanup",
       "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/guidelines/sync",
+      "schedule": "0 18 * * 0"
     }
   ]
 }

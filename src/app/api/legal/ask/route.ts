@@ -6,12 +6,21 @@ import { generateStream, type LlmMessage } from '@/lib/llm/openrouter'
 import { parseLegalQuery } from '@/lib/law/query-parser'
 import { resolveCanonicalName } from '@/lib/law/name-canonicalizer'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { retrievalMode } from '@/lib/retrieval/keyword-core'
+import { fallbackPlan, retrievalMode } from '@/lib/retrieval/keyword-core'
 import { planSearch, searchLawChunks, searchDocumentChunks } from '@/lib/retrieval/keyword-search'
+import {
+  searchFacilities,
+  searchGuidelines,
+  type FacilityMatch,
+  type GuidelineMatch,
+} from '@/lib/guidelines/retrieval'
 
 export const maxDuration = 60
 
-const PROMPT_VERSION = 'ask-v2-law+docs'
+const PROMPT_VERSION = 'ask-v3-law+docs+guide'
+/** 실무요령 절·시설 근거 수 */
+const GUIDE_MAX_SOURCES = 3
+const FACILITY_MAX_SOURCES = 3
 
 /** 법령명·조문을 지정하지 않은 질문에서 법령 근거로 인정하는 최소 유사도. */
 const LAW_MIN_SIMILARITY = 0.3
@@ -49,7 +58,7 @@ interface DocMatch {
 }
 
 const SYSTEM_PROMPT = `당신은 대한민국 토목 조사설계 실무를 돕는 AI입니다.
-아래에 주어진 '법령 근거'(법제처 조문)와 '자료 근거'(기관 공용 자료, 사용자가 올린 문서)만 사용해 정확하게 답변합니다.
+아래에 주어진 '법령 근거'(법제처 조문), '실무요령 근거'(한국농어촌공사 조사설계실무요령), '시설 근거'(공공데이터포털 농업기반시설 시설제원), '자료 근거'(기관 공용 자료, 사용자가 올린 문서)만 사용해 정확하게 답변합니다.
 
 [규칙]
 1. 반드시 제공된 근거에 기반해 답변하세요.
@@ -57,13 +66,21 @@ const SYSTEM_PROMPT = `당신은 대한민국 토목 조사설계 실무를 돕�
 3. 법령을 인용할 때는 법령명과 조문 번호를 함께 적으세요. (예: 「환경영향평가법」 제9조)
 4. 자료를 인용할 때는 문서명을 함께 적으세요. (예: 〈설계기준 2026.pdf〉)
 5. 법령과 자료의 내용이 서로 다르면 법령을 우선하고, 다르다는 사실을 알려 주세요.
+5-1. 실무요령을 인용할 때는 편과 절 번호를 함께 적으세요. (예: 〈실무요령 제1편 4.2.1 여유고〉) 실무요령은 설계 기준이며 법령이 아닙니다.
+5-2. 시설 제원은 '시설 근거'의 숫자와 단위를 그대로 쓰고, '원자료 확인 필요'로 표시된 값은 그 사실을 함께 알려 주세요.
 6. 수치·기준·대상은 근거 그대로 정확하게 인용하세요.
 7. 한국어로, 실무자가 이해하기 쉽게 답변하세요. 핵심 결론을 먼저 쓰고 근거를 이어서 정리하세요.
 8. 본 답변은 법률 자문이 아니라 업무 참고용임을 끝에 한 줄로 덧붙이세요.`
 
 const SCOPE_LABEL = { shared: '공용 자료', personal: '내 문서' } as const
 
-function buildMessages(question: string, laws: LawMatch[], docs: DocMatch[]): LlmMessage[] {
+function buildMessages(
+  question: string,
+  laws: LawMatch[],
+  docs: DocMatch[],
+  guides: GuidelineMatch[],
+  facilities: FacilityMatch[]
+): LlmMessage[] {
   const lawContext = laws.length
     ? laws
         .map((m, i) => {
@@ -79,11 +96,24 @@ function buildMessages(question: string, laws: LawMatch[], docs: DocMatch[]): Ll
         .join('\n\n---\n\n')
     : '해당하는 자료 근거를 찾지 못했습니다.'
 
+  const guideContext = guides.length
+    ? guides
+        .map(
+          (g, i) =>
+            `[실무요령 근거 ${i + 1}: 제${g.volume_id}편 ${g.volume_name} ${g.num} ${g.title}${g.print_page ? ` (p.${g.print_page})` : ''}]\n${g.excerpt}`
+        )
+        .join('\n\n---\n\n')
+    : '해당하는 실무요령 근거를 찾지 못했습니다.'
+
+  const facilitySection = facilities.length
+    ? `## 시설 근거\n\n${facilities.map((f, i) => `[시설 근거 ${i + 1}: ${f.name} ${f.type_key} · ${f.region}]\n${f.content}`).join('\n\n---\n\n')}\n\n`
+    : ''
+
   return [
     { role: 'system', content: SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `## 법령 근거\n\n${lawContext}\n\n## 자료 근거\n\n${docContext}\n\n## 질문\n\n${question}`,
+      content: `## 법령 근거\n\n${lawContext}\n\n## 실무요령 근거\n\n${guideContext}\n\n${facilitySection}## 자료 근거\n\n${docContext}\n\n## 질문\n\n${question}`,
     },
   ]
 }
@@ -106,6 +136,8 @@ export async function POST(request: NextRequest) {
   const mode = retrievalMode()
   let matches: LawMatch[] = []
   let docMatches: DocMatch[] = []
+  // 실무요령·시설은 임베딩 없이 낱말로 찾는다(두 검색 방식 공통). 실패하면 빈 목록.
+  let guideKeywords = fallbackPlan(q).keywords
 
   if (mode === 'keyword') {
     // ── 임베딩 없는 검색 ────────────────────────────────────────────────────
@@ -113,6 +145,7 @@ export async function POST(request: NextRequest) {
     // (임베딩 서비스를 쓸 수 없을 때의 경로. RETRIEVAL_MODE / LLM_PROVIDER 로 전환)
     const admin = createAdminClient()
     const { plan } = await planSearch(q)
+    guideKeywords = plan.keywords.length ? plan.keywords : guideKeywords
     try {
       matches = await searchLawChunks(admin, plan, LAW_MAX_SOURCES)
     } catch (e) {
@@ -176,6 +209,12 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const guideDb = createAdminClient()
+  const [guideMatches, facilityMatches] = await Promise.all([
+    searchGuidelines(guideDb, guideKeywords, GUIDE_MAX_SOURCES),
+    searchFacilities(guideDb, q, FACILITY_MAX_SOURCES),
+  ])
+
   const lawSources = matches.map((m) => ({
     kind: 'law' as const,
     law_name: m.law_name,
@@ -193,16 +232,36 @@ export async function POST(request: NextRequest) {
     expires_at: d.expires_at,
     snippet: d.content.slice(0, 160),
   }))
-  const sources = [...lawSources, ...docSources]
+  const guideSources = guideMatches.map((g) => ({
+    kind: 'guideline' as const,
+    section_id: g.section_id,
+    volume_id: g.volume_id,
+    volume_name: g.volume_name,
+    num: g.num,
+    title: g.title,
+    print_page: g.print_page,
+    snippet: g.excerpt.slice(0, 160),
+  }))
+  const facilitySources = facilityMatches.map((f) => ({
+    kind: 'facility' as const,
+    code: f.code,
+    name: f.name,
+    type_key: f.type_key,
+    region: f.region,
+    snippet: f.content.split('\n').slice(2, 5).join(' · ').slice(0, 160),
+  }))
+  const sources = [...lawSources, ...guideSources, ...facilitySources, ...docSources]
   // 로그에는 개인 문서의 본문을 남기지 않는다(문서가 만료된 뒤에도 내용이 남지 않도록).
   const loggedSources = [
     ...lawSources,
+    ...guideSources,
+    ...facilitySources,
     ...docSources.map((d) => (d.kind === 'personal' ? { ...d, snippet: undefined } : d)),
   ]
 
   // 3) 스트리밍 답변 + 로깅
   const encoder = new TextEncoder()
-  const messages = buildMessages(q, matches, docMatches)
+  const messages = buildMessages(q, matches, docMatches, guideMatches, facilityMatches)
   const startedAt = Date.now()
 
   // qa_logs 기록 (자가학습 신호). 실패해도 응답에는 영향 없음.
@@ -231,7 +290,7 @@ export async function POST(request: NextRequest) {
           model_used: 'auto-chain',
           prompt_version: PROMPT_VERSION,
           prompt_hash: sha(SYSTEM_PROMPT),
-          retrieval_count: matches.length + docMatches.length,
+          retrieval_count: matches.length + docMatches.length + guideMatches.length + facilityMatches.length,
           latency_ms: Date.now() - startedAt,
         })
         .select('id')
@@ -249,9 +308,9 @@ export async function POST(request: NextRequest) {
       try {
         send({ type: 'sources', sources })
 
-        if (matches.length === 0 && docMatches.length === 0) {
+        if (matches.length === 0 && docMatches.length === 0 && guideMatches.length === 0 && facilityMatches.length === 0) {
           const msg =
-            '질문과 관련된 근거를 법령과 자료에서 찾지 못했습니다. 법령명이나 조문 번호, 문서에 나오는 용어를 넣어 다시 질문해 보세요.'
+            '질문과 관련된 근거를 법령·실무요령·자료에서 찾지 못했습니다. 법령명이나 조문 번호, 설계 기준 용어, 문서에 나오는 용어를 넣어 다시 질문해 보세요.'
           send({ type: 'chunk', content: msg })
           const qaLogId = await logQa(msg, 'empty')
           send({ type: 'done', qaLogId })

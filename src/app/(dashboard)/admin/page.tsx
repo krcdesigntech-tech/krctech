@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import Link from 'next/link'
 import { Users, FileText, MessageSquare, TrendingUp, Eye, LogIn, ListChecks } from 'lucide-react'
 import { createServiceClient } from '@/lib/supabase/server'
+import { GuidelineSyncCard } from '@/components/admin/GuidelineSyncCard'
 
 interface DailyRow {
   date: string
@@ -139,6 +140,8 @@ export default async function AdminPage() {
         <BarChart days={recentDays} valueKey="logins" max={maxLogins} color="bg-green-400" />
       </div>
 
+      <GuidelineSyncCard states={await getGuidelineSync()} />
+
       {/* 관리 메뉴 */}
       <div className="bg-white rounded-card border border-gray-200 p-6">
         <h2 className="text-base font-semibold text-gray-900 mb-4">관리 메뉴</h2>
@@ -161,6 +164,17 @@ export default async function AdminPage() {
       </div>
     </div>
   )
+}
+
+async function getGuidelineSync() {
+  try {
+    const { data } = await (await createServiceClient())
+      .from('reference_sync_state')
+      .select('source, version, synced_at, stats')
+    return (data ?? []) as Array<{ source: string; version: string | null; synced_at: string; stats: Record<string, unknown> }>
+  } catch {
+    return []
+  }
 }
 
 function BarChart({
