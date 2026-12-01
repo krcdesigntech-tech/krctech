@@ -3,16 +3,29 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { BookOpen, ClipboardList, ListChecks, LogOut, ShieldCheck, Scale } from 'lucide-react'
+import {
+  BookOpen,
+  ClipboardList,
+  FolderOpen,
+  ListChecks,
+  LogOut,
+  MessageSquareText,
+  ShieldCheck,
+  Scale,
+  type LucideIcon,
+} from 'lucide-react'
 import { clsx } from 'clsx'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 
-const NAV_ITEMS = [
-  { href: '/projects', label: '내 사업', iconSrc: null, adminOnly: false },
-  { href: '/dashboard', label: 'AI 질문', iconSrc: '/icons/nav-legal-ai.png', adminOnly: false },
-  { href: '/guidelines', label: '실무요령', iconSrc: null, adminOnly: false },
-  { href: '/documents', label: '자료실', iconSrc: '/icons/nav-documents.png', adminOnly: false },
+// 메뉴 아이콘은 모두 같은 선 아이콘(lucide)으로 맞춘다 — 크기·굵기·색이 한 벌로 보이도록.
+const NAV_ICON_SIZE = 20
+
+const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; adminOnly: boolean }> = [
+  { href: '/projects', label: '내 사업', icon: ClipboardList, adminOnly: false },
+  { href: '/dashboard', label: 'AI 질문', icon: MessageSquareText, adminOnly: false },
+  { href: '/guidelines', label: '실무요령', icon: BookOpen, adminOnly: false },
+  { href: '/documents', label: '자료실', icon: FolderOpen, adminOnly: false },
 ]
 
 interface SidebarProps {
@@ -62,7 +75,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
 
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-        {NAV_ITEMS.filter(({ adminOnly }) => !adminOnly || role === 'admin').map(({ href, label, iconSrc }) => {
+        {NAV_ITEMS.filter(({ adminOnly }) => !adminOnly || role === 'admin').map(({ href, label, icon: Icon }) => {
           const isActive = isNavActive(href, pathname)
           return (
             <Link
@@ -76,23 +89,11 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
-              {iconSrc ? (
-                <Image
-                  src={iconSrc}
-                  alt=""
-                  aria-hidden="true"
-                  width={28}
-                  height={28}
-                  className={clsx(
-                    'h-7 w-7 shrink-0 rounded-md object-cover transition-opacity',
-                    isActive ? 'opacity-100' : 'opacity-80'
-                  )}
-                />
-              ) : href === '/guidelines' ? (
-                <BookOpen size={22} aria-hidden="true" className={isActive ? 'text-primary-700' : 'text-gray-500'} />
-              ) : (
-                <ClipboardList size={22} aria-hidden="true" className={isActive ? 'text-primary-700' : 'text-gray-500'} />
-              )}
+              <Icon
+                size={NAV_ICON_SIZE}
+                aria-hidden="true"
+                className={clsx('shrink-0', isActive ? 'text-primary-700' : 'text-gray-500')}
+              />
               {label}
             </Link>
           )
@@ -113,7 +114,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
-              <ShieldCheck size={18} />
+              <ShieldCheck size={NAV_ICON_SIZE} aria-hidden="true" className="shrink-0" />
               관리자 패널
             </Link>
             <Link
@@ -125,7 +126,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
-              <Scale size={18} />
+              <Scale size={NAV_ICON_SIZE} aria-hidden="true" className="shrink-0" />
               법령 매핑
             </Link>
             <Link
@@ -137,7 +138,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
               )}
             >
-              <ListChecks size={18} />
+              <ListChecks size={NAV_ICON_SIZE} aria-hidden="true" className="shrink-0" />
               인허가 규칙
             </Link>
           </div>
@@ -150,7 +151,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
           onClick={handleSignOut}
           className="w-full flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"
         >
-          <LogOut size={18} />
+          <LogOut size={NAV_ICON_SIZE} aria-hidden="true" className="shrink-0" />
           로그아웃
         </button>
       </div>

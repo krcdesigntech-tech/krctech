@@ -1,9 +1,16 @@
 'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
-import { BookOpen, ClipboardList, LogOut, ShieldCheck } from 'lucide-react'
+import {
+  BookOpen,
+  ClipboardList,
+  FolderOpen,
+  LogOut,
+  MessageSquareText,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react'
 import { clsx } from 'clsx'
 import { createClient } from '@/lib/supabase/client'
 
@@ -11,11 +18,14 @@ interface Props {
   role?: 'engineer' | 'manager' | 'admin'
 }
 
-const NAV_ITEMS: Array<{ href: string; label: string; iconSrc?: string }> = [
-  { href: '/projects', label: '내 사업' },
-  { href: '/dashboard', label: 'AI 질문', iconSrc: '/icons/nav-legal-ai.png' },
-  { href: '/guidelines', label: '실무요령' },
-  { href: '/documents', label: '자료실', iconSrc: '/icons/nav-documents.png' },
+// 메뉴 아이콘은 모두 같은 선 아이콘(lucide)으로 맞춘다.
+const NAV_ICON_SIZE = 22
+
+const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon }> = [
+  { href: '/projects', label: '내 사업', icon: ClipboardList },
+  { href: '/dashboard', label: 'AI 질문', icon: MessageSquareText },
+  { href: '/guidelines', label: '실무요령', icon: BookOpen },
+  { href: '/documents', label: '자료실', icon: FolderOpen },
 ]
 
 function isNavActive(href: string, pathname: string): boolean {
@@ -55,23 +65,7 @@ export function MobileNav({ role = 'engineer' }: Props) {
             aria-current={isActive ? 'page' : undefined}
             className={itemClass(isActive)}
           >
-            {item.iconSrc ? (
-              <Image
-                src={item.iconSrc}
-                alt=""
-                aria-hidden="true"
-                width={24}
-                height={24}
-                className={clsx(
-                  'h-6 w-6 shrink-0 rounded-md object-cover transition-opacity',
-                  isActive ? 'opacity-100' : 'opacity-75'
-                )}
-              />
-            ) : item.href === '/guidelines' ? (
-              <BookOpen size={22} aria-hidden="true" />
-            ) : (
-              <ClipboardList size={22} aria-hidden="true" />
-            )}
+            <item.icon size={NAV_ICON_SIZE} aria-hidden="true" />
             {item.label}
           </Link>
         )
@@ -82,12 +76,12 @@ export function MobileNav({ role = 'engineer' }: Props) {
           aria-current={pathname.startsWith('/admin') ? 'page' : undefined}
           className={itemClass(pathname.startsWith('/admin'))}
         >
-          <ShieldCheck size={22} aria-hidden="true" />
+          <ShieldCheck size={NAV_ICON_SIZE} aria-hidden="true" />
           관리
         </Link>
       )}
       <button type="button" onClick={handleSignOut} className={itemClass(false)}>
-        <LogOut size={22} aria-hidden="true" />
+        <LogOut size={NAV_ICON_SIZE} aria-hidden="true" />
         로그아웃
       </button>
     </nav>
