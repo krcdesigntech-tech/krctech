@@ -146,7 +146,7 @@ export default function VerifyPage() {
             className="w-full h-12 px-4 rounded-btn border border-gray-300 bg-white text-lg tracking-widest text-gray-900 placeholder:text-gray-400 placeholder:tracking-normal focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary/25"
           />
           <p className="text-[13px] text-gray-600 mt-2 leading-relaxed">
-            사번에 등록된 회사 메일(@ekr.or.kr)로 6자리 코드를 보냅니다. 메일 주소는 입력하지 않습니다.
+            사번에 등록된 회사 메일(@ekr.or.kr)로 6자리 코드를 보냅니다.
           </p>
           <Button type="submit" size="lg" className="w-full mt-5" loading={busy} disabled={!employeeValid}>
             코드 받기
