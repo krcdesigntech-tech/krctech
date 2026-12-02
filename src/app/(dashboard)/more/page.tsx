@@ -13,8 +13,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
-import { getCurrentUser } from '@/lib/supabase/auth'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { getCurrentProfile, getCurrentUser } from '@/lib/supabase/auth'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
 import { SignOutButton } from '@/components/layout/SignOutButton'
@@ -74,21 +73,8 @@ function MenuList({ title, items }: { title: string; items: Item[] }) {
  * (내 사업 · 자료실 · 관리 · 회원정보/로그아웃)
  */
 export default async function MorePage() {
-  const user = await getCurrentUser()
+  const [user, profile] = await Promise.all([getCurrentUser(), getCurrentProfile()])
   if (!user) redirect('/login')
-
-  const { data } = await createAdminClient()
-    .from('profiles')
-    .select('full_name, role, access_status, employee_number, verified_at')
-    .eq('id', user.id)
-    .maybeSingle()
-  const profile = data as {
-    full_name: string | null
-    role: keyof typeof ROLE_LABEL
-    access_status: 'pending' | 'verified'
-    employee_number: string | null
-    verified_at: string | null
-  } | null
 
   const isAdmin = profile?.role === 'admin'
   const name = profile?.full_name || user.email?.split('@')[0] || '사용자'

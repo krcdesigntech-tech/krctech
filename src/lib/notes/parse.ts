@@ -48,6 +48,28 @@ const ENTITIES: Record<string, string> = {
   '&nbsp;': ' ',
 }
 
+const SUP_DIGITS: Record<string, string> = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '−': '⁻', '+': '⁺',
+}
+
+/** qref 안의 간단한 수식(분수·첨자)이 평문 변환 시 뭉개지지 않도록 읽기 쉽게 정리한다. */
+function qrefHtmlToText(raw: string): string {
+  const formatted = raw
+    .replace(/<span class="frac">\s*<span>([\s\S]*?)<\/span>\s*<span>([\s\S]*?)<\/span>\s*<\/span>/gi, (_, num: string, den: string) => {
+      return `(${qrefHtmlToText(num)}/${qrefHtmlToText(den)})`
+    })
+    .replace(/<sup>([\s\S]*?)<\/sup>/gi, (_, inner: string) => {
+      const t = htmlToText(inner)
+      if (t && /^[0-9+\-−]+$/.test(t)) return Array.from(t).map((c) => SUP_DIGITS[c] ?? c).join('')
+      return `^${t}`
+    })
+    .replace(/<sub>([\s\S]*?)<\/sub>/gi, (_, inner: string) => {
+      const t = htmlToText(inner)
+      return t ? `_${t}` : ''
+    })
+  return htmlToText(formatted).replace(/\s+_/g, '_').replace(/\s+\^/g, '^')
+}
+
 export function htmlToText(html: string): string {
   return html
     .replace(/<[^>]+>/g, ' ')
@@ -111,7 +133,7 @@ function parseLecture(raw: string, bookId: string): NoteLecture | null {
   let examRefs: string | null = null
   const qref = body.match(/^\s*<div class="qref">([\s\S]*?)<\/div>/)
   if (qref) {
-    examRefs = htmlToText(qref[1]).replace(/^기출\s*[:：]\s*/, '') || null
+    examRefs = qrefHtmlToText(qref[1]).replace(/^기출\s*[:：]\s*/, '') || null
     body = body.slice(qref[0].length)
   }
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
@@ -47,6 +48,11 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
+  const [pendingHref, setPendingHref] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPendingHref(null)
+  }, [pathname])
 
   async function handleSignOut() {
     await supabase.auth.signOut()
@@ -64,11 +70,15 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
         {NAV_ITEMS.filter(({ adminOnly }) => !adminOnly || role === 'admin').map(({ href, label, icon: Icon }) => {
-          const isActive = isNavActive(href, pathname)
+          const isActive = pendingHref ? pendingHref === href : isNavActive(href, pathname)
           return (
             <Link
               key={href}
               href={href}
+              prefetch={true}
+              onClick={() => {
+                if (!isNavActive(href, pathname)) setPendingHref(href)
+              }}
               aria-current={isActive ? 'page' : undefined}
               className={clsx(
                 'flex items-center gap-3 px-3 py-2.5 rounded-btn text-sm font-medium transition-colors',

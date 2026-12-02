@@ -1,12 +1,29 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
+import { unstable_cache } from 'next/cache'
 import { BookOpen, Building2, ListTree, Table2, Type } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { listFacilityStats, listFacilityTypes, listVolumes, getSyncState, VOLUME_BLURB } from '@/lib/guidelines/queries'
 import { GuidelineSearchForm } from '@/components/guidelines/GuidelineSearchForm'
 import { RecentSections } from '@/components/guidelines/RecentSections'
 import { SetupNotice } from '@/components/guidelines/SetupNotice'
+
+/** 실무요령 첫 화면 자료는 동기화 때만 바뀌므로 서버 캐시에 둔다(1시간, 동기화 시 무효화). */
+const getGuidelinesHomeData = unstable_cache(
+  async () => {
+    const db = createAdminClient()
+    const [volumes, types, stats, syncMap] = await Promise.all([
+      listVolumes(db),
+      listFacilityTypes(db),
+      listFacilityStats(db),
+      getSyncState(db),
+    ])
+    return { volumes, types, stats, syncEntries: Array.from(syncMap.entries()) }
+  },
+  ['guidelines-home'],
+  { revalidate: 3600, tags: ['guidelines'] }
+)
 
 const EXAMPLES: Array<[string, string]> = [
   ['여유고', '/guidelines/search?q=여유고'],
@@ -17,15 +34,13 @@ const EXAMPLES: Array<[string, string]> = [
 ]
 
 export default async function GuidelinesHome() {
-  const db = await createClient()
   let volumes, types, stats, sync
   try {
-    ;[volumes, types, stats, sync] = await Promise.all([
-      listVolumes(db),
-      listFacilityTypes(db),
-      listFacilityStats(db),
-      getSyncState(db),
-    ])
+    const data = await getGuidelinesHomeData()
+    volumes = data.volumes
+    types = data.types
+    stats = data.stats
+    sync = new Map(data.syncEntries)
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }

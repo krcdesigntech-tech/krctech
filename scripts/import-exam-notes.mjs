@@ -33,6 +33,7 @@ const KNOWN = {
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
 const skipFigures = args.includes('--skip-figures')
+const keepFigures = args.includes('--keep-figures')
 const onlyBook = args.find((a) => a.startsWith('--book='))?.slice('--book='.length) ?? null
 
 const BOOKS = readdirSync(DIR)
@@ -110,10 +111,10 @@ for (const book of BOOKS) {
   // ── 그림 ──────────────────────────────────────────────────────────────
   // figureSource 가 있으면 원본 HTML 의 그림 차례와 원본 PDF 를 1:1 로 맞춘 뒤 파일 이름으로 매핑한다
   // (회별 원본을 과목별로 재배치한 강의노트에서도 그림 차례가 정확히 맞도록).
-  let figuresReady = false
+  let figuresReady = keepFigures
   const figBase = book.figureSource ?? book.file
   const pdfPath = findFile(`${figBase}.pdf`)
-  if (!skipFigures && figureNames.length && pdfPath) {
+  if (!keepFigures && !skipFigures && figureNames.length && pdfPath) {
     const srcHtmlPath = book.figureSource ? findFile(`${book.figureSource}.html`) : htmlPath
     const srcFigureNames =
       book.figureSource && srcHtmlPath
@@ -141,7 +142,7 @@ for (const book of BOOKS) {
         console.log(`[${book.id}] 그림 ${n}개를 올렸습니다.`)
       }
     }
-  } else if (figureNames.length) {
+  } else if (!keepFigures && figureNames.length) {
     console.log(`[${book.id}] 그림 원본(PDF)이 없어 그림 ${figureNames.length}개는 설명만 보입니다.`)
   }
 

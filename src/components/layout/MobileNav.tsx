@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { BookOpen, GraduationCap, Menu, MessageSquareText, type LucideIcon } from 'lucide-react'
@@ -38,6 +39,11 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; match: (
 
 export function MobileNav() {
   const pathname = usePathname()
+  // 탭을 누르는 순간 바로 활성 표시를 옮겨 체감 전환 지연을 없앤다.
+  const [pendingHref, setPendingHref] = useState<string | null>(null)
+  useEffect(() => {
+    setPendingHref(null)
+  }, [pathname])
 
   return (
     <nav
@@ -45,11 +51,15 @@ export function MobileNav() {
       className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 flex pb-[env(safe-area-inset-bottom)]"
     >
       {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
-        const isActive = match(pathname)
+        const isActive = pendingHref ? pendingHref === href : match(pathname)
         return (
           <Link
             key={href}
             href={href}
+            prefetch={true}
+            onClick={() => {
+              if (!match(pathname)) setPendingHref(href)
+            }}
             aria-current={isActive ? 'page' : undefined}
             className={clsx(
               'flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors',

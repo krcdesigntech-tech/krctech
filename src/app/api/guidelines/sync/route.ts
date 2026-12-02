@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { requireAdmin } from '@/lib/law/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { syncFacilities, syncGuidelines } from '@/lib/guidelines/sync'
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
     const results = []
     if (!only || only === 'guidelines') results.push(await syncGuidelines(opts))
     if (!only || only === 'facilities') results.push(await syncFacilities(opts))
+    revalidateTag('guidelines')
     return NextResponse.json({ ok: true, results, log })
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message, log }, { status: 500 })

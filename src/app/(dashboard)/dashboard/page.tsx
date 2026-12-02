@@ -2,8 +2,9 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { unstable_cache } from 'next/cache'
 import { ArrowRight, BookOpen } from 'lucide-react'
-import { getCurrentUser, getUserRole } from '@/lib/supabase/auth'
+import { getCurrentProfile, getCurrentUser } from '@/lib/supabase/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
@@ -36,6 +37,19 @@ interface TopicRow {
   ord: number
 }
 
+/** 주제별 가이드 목록은 자주 바뀌지 않으므로 1시간 캐시한다. */
+const listLegalTopics = unstable_cache(
+  async (): Promise<TopicRow[]> => {
+    const { data } = await createAdminClient()
+      .from('legal_topics')
+      .select('id, category, title, ord')
+      .order('ord', { ascending: true })
+    return (data ?? []) as TopicRow[]
+  },
+  ['legal-topics-list'],
+  { revalidate: 3600, tags: ['legal-topics'] }
+)
+
 /**
  * 첫 화면 = AI 질문.
  * 질문 창 → 답변·근거 → 내 최근 질문 → 주제별 가이드 순서로 한 화면에 둔다.
@@ -44,11 +58,11 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  // 모든 조회는 로그인 사용자 id 로 범위를 좁힌 관리 클라이언트로 한다.
+  // 모든 조회는 로그인 사용자 id 로 범위를 좁힌 관리 클라이언트로 한 번에 병렬 실행한다.
   const db = createAdminClient()
   const nowIso = new Date().toISOString()
 
-  const [shared, mine, topicsRes] = await Promise.all([
+  const [shared, mine, topics, profile, askUsed] = await Promise.all([
     db.from('documents').select('id', { count: 'exact', head: true }).eq('scope', 'shared').eq('status', 'ready'),
     db
       .from('documents')
@@ -57,14 +71,14 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
       .eq('user_id', user.id)
       .eq('status', 'ready')
       .gt('expires_at', nowIso),
-    db.from('legal_topics').select('id, category, title, ord').order('ord', { ascending: true }),
+    listLegalTopics(),
+    getCurrentProfile(),
+    getAskUsed(user.id).catch(() => 0),
   ])
 
   // 오늘 남은 질문 횟수. 관리자는 제한이 없다(null).
-  const askRemaining =
-    (await getUserRole(user.id)) === 'admin' ? null : remainingAsks(await getAskUsed(user.id).catch(() => 0))
+  const askRemaining = profile?.role === 'admin' ? null : remainingAsks(askUsed)
 
-  const topics = (topicsRes.data ?? []) as TopicRow[]
   const grouped = CATEGORY_ORDER.map((cat) => ({
     cat,
     list: topics.filter((t) => t.category === cat),

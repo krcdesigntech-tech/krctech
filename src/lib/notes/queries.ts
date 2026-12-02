@@ -4,6 +4,7 @@
  * 테이블에 허용 정책이 없어 관리 클라이언트로만 읽는다. 호출하는 화면·API 는 모두
  * 미들웨어의 로그인·본인확인 관문 뒤에 있다.
  */
+import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { escapeLike } from '@/lib/retrieval/keyword-core'
 import { excerptAround } from '@/lib/guidelines/retrieval'
@@ -39,55 +40,100 @@ export interface NoteLectureFull extends NoteLectureItem {
 
 const ITEM_COLUMNS = 'anchor, chapter_num, ord, label, title, stars'
 
-export async function listNoteBooks(): Promise<NoteBookRow[]> {
-  const { data, error } = await createAdminClient()
-    .from('exam_note_books')
-    .select('id, title, short_title, ord, lecture_count')
-    .order('ord')
-  if (error) throw new Error(error.message)
-  return (data ?? []) as NoteBookRow[]
+/** 책 목록·목차는 정적 자료이므로 서버 데이터 캐시에 둔다(1시간). */
+export const listNoteBooks = unstable_cache(
+  async (): Promise<NoteBookRow[]> => {
+    const { data, error } = await createAdminClient()
+      .from('exam_note_books')
+      .select('id, title, short_title, ord, lecture_count')
+      .order('ord')
+    if (error) throw new Error(error.message)
+    return (data ?? []) as NoteBookRow[]
+  },
+  ['exam-note-books'],
+  { revalidate: 3600, tags: ['exam-notes'] }
+)
+
+export const getNoteOutline = unstable_cache(
+  async (bookId: string): Promise<{ chapters: NoteChapterRow[]; lectures: NoteLectureItem[] }> => {
+    const db = createAdminClient()
+    const [chapters, lectures] = await Promise.all([
+      db.from('exam_note_chapters').select('num, key, title').eq('book_id', bookId).order('num'),
+      // 한 책이 1000 항목을 넘으면 PostgREST 기본 한도에 걸리므로 범위를 명시한다.
+      db.from('exam_note_lectures').select(ITEM_COLUMNS).eq('book_id', bookId).order('ord').range(0, 4999),
+    ])
+    if (chapters.error) throw new Error(chapters.error.message)
+    if (lectures.error) throw new Error(lectures.error.message)
+    return {
+      chapters: (chapters.data ?? []) as NoteChapterRow[],
+      lectures: (lectures.data ?? []) as NoteLectureItem[],
+    }
+  },
+  ['exam-note-outline'],
+  { revalidate: 3600, tags: ['exam-notes'] }
+)
+
+export interface ChapterLink {
+  num: number
+  title: string
+  firstAnchor: string
+  count: number
 }
 
-export async function getNoteOutline(
-  bookId: string
-): Promise<{ chapters: NoteChapterRow[]; lectures: NoteLectureItem[] }> {
-  const db = createAdminClient()
-  const [chapters, lectures] = await Promise.all([
-    db.from('exam_note_chapters').select('num, key, title').eq('book_id', bookId).order('num'),
-    // 한 책이 1000 항목을 넘으면 PostgREST 기본 한도에 걸리므로 범위를 명시한다.
-    db.from('exam_note_lectures').select(ITEM_COLUMNS).eq('book_id', bookId).order('ord').range(0, 4999),
-  ])
-  if (chapters.error) throw new Error(chapters.error.message)
-  if (lectures.error) throw new Error(lectures.error.message)
-  return {
-    chapters: (chapters.data ?? []) as NoteChapterRow[],
-    lectures: (lectures.data ?? []) as NoteLectureItem[],
-  }
-}
+const getLectureRowCached = unstable_cache(
+  async (bookId: string, anchor: string): Promise<NoteLectureFull | null> => {
+    const { data, error } = await createAdminClient()
+      .from('exam_note_lectures')
+      .select(`book_id, exam_refs, html, ${ITEM_COLUMNS}`)
+      .eq('book_id', bookId)
+      .eq('anchor', anchor)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    return (data as NoteLectureFull | null) ?? null
+  },
+  ['exam-note-lecture-row'],
+  { revalidate: 3600, tags: ['exam-notes'] }
+)
 
 export async function getNoteLecture(bookId: string, anchor: string) {
-  const db = createAdminClient()
-  const { data, error } = await db
-    .from('exam_note_lectures')
-    .select(`book_id, exam_refs, html, ${ITEM_COLUMNS}`)
-    .eq('book_id', bookId)
-    .eq('anchor', anchor)
-    .maybeSingle()
-  if (error) throw new Error(error.message)
-  const lecture = data as NoteLectureFull | null
+  const [lecture, outline] = await Promise.all([
+    getLectureRowCached(bookId, anchor),
+    getNoteOutline(bookId),
+  ])
   if (!lecture) return null
 
-  const [prev, next, chapter] = await Promise.all([
-    db.from('exam_note_lectures').select('anchor, title, label').eq('book_id', bookId).eq('ord', lecture.ord - 1).maybeSingle(),
-    db.from('exam_note_lectures').select('anchor, title, label').eq('book_id', bookId).eq('ord', lecture.ord + 1).maybeSingle(),
-    db.from('exam_note_chapters').select('num, key, title').eq('book_id', bookId).eq('num', lecture.chapter_num).maybeSingle(),
-  ])
+  const idx = outline.lectures.findIndex((l) => l.anchor === anchor)
   type Neighbor = { anchor: string; title: string; label: string } | null
+  const toNeighbor = (l?: NoteLectureItem): Neighbor =>
+    l ? { anchor: l.anchor, title: l.title, label: l.label } : null
+
+  const prev = idx > 0 ? toNeighbor(outline.lectures[idx - 1]) : null
+  const next = idx >= 0 && idx < outline.lectures.length - 1 ? toNeighbor(outline.lectures[idx + 1]) : null
+  const chapter = outline.chapters.find((c) => c.num === lecture.chapter_num) ?? null
+  const chapterLectures = outline.lectures.filter((l) => l.chapter_num === lecture.chapter_num)
+  const chapterIndex = chapterLectures.findIndex((l) => l.anchor === anchor) + 1
+
+  const allChapters: ChapterLink[] = []
+  for (const ch of outline.chapters) {
+    const list = outline.lectures.filter((l) => l.chapter_num === ch.num)
+    if (list.length > 0) {
+      allChapters.push({ num: ch.num, title: ch.title, firstAnchor: list[0].anchor, count: list.length })
+    }
+  }
+  const chPos = allChapters.findIndex((c) => c.num === lecture.chapter_num)
+  const prevChapter = chPos > 0 ? allChapters[chPos - 1] : null
+  const nextChapter = chPos >= 0 && chPos < allChapters.length - 1 ? allChapters[chPos + 1] : null
+
   return {
     lecture,
-    prev: prev.data as Neighbor,
-    next: next.data as Neighbor,
-    chapter: chapter.data as NoteChapterRow | null,
+    prev,
+    next,
+    chapter,
+    chapterLectures,
+    chapterIndex,
+    allChapters,
+    prevChapter,
+    nextChapter,
   }
 }
 
@@ -189,4 +235,54 @@ export async function setNotesRead(
     if (error) throw new Error(error.message)
   }
   return valid.length
+}
+
+// ── 다시 볼 문제(북마크, 계정별) ─────────────────────────────────────────────
+
+export async function listBookmarkedAnchors(userId: string, bookId: string): Promise<string[]> {
+  const { data, error } = await createAdminClient()
+    .from('exam_note_bookmarks')
+    .select('anchor')
+    .eq('user_id', userId)
+    .eq('book_id', bookId)
+    .range(0, 4999)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Array<{ anchor: string }>).map((r) => r.anchor)
+}
+
+export async function isNoteBookmarked(userId: string, bookId: string, anchor: string): Promise<boolean> {
+  const { data } = await createAdminClient()
+    .from('exam_note_bookmarks')
+    .select('anchor')
+    .eq('user_id', userId)
+    .eq('book_id', bookId)
+    .eq('anchor', anchor)
+    .maybeSingle()
+  return !!data
+}
+
+export async function setNoteBookmark(
+  userId: string,
+  bookId: string,
+  anchor: string,
+  bookmarked: boolean
+): Promise<void> {
+  const db = createAdminClient()
+  if (bookmarked) {
+    const { error } = await db
+      .from('exam_note_bookmarks')
+      .upsert(
+        { user_id: userId, book_id: bookId, anchor, created_at: new Date().toISOString() },
+        { onConflict: 'user_id,book_id,anchor', ignoreDuplicates: true }
+      )
+    if (error) throw new Error(error.message)
+  } else {
+    const { error } = await db
+      .from('exam_note_bookmarks')
+      .delete()
+      .eq('user_id', userId)
+      .eq('book_id', bookId)
+      .eq('anchor', anchor)
+    if (error) throw new Error(error.message)
+  }
 }

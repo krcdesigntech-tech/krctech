@@ -100,3 +100,12 @@ test('부록: 숫자가 아닌 장 표시와, 문제 구분 없는 부록도 담
   assert.equal(apx.title, '부록 핵심')
   assert.ok(apx.html.includes('<table>') && !apx.html.includes('chaptitle'))
 })
+
+test('qref 안의 분수·첨자는 읽기 쉬운 수식 형태로 유지한다', () => {
+  const html = `<title>t</title><section class="chapter" data-ch="1"><h1>제1장</h1>
+<h2 class="lecture" id="q-1-1">좌굴</h2>
+<div class="qref">기출 : 제115회 · σ<sub>allow</sub> = <span class="frac"><span>σ<sub>Y</sub></span><span>2</span></span>(1 − 0.5×(<span class="frac"><span>λ</span><span>λ<sub>c</sub></span></span>)<sup>2</sup>)</div>
+<p>본문</p></section>`
+  const lec = parseNoteHtml(html, 'struct').chapters[0].lectures[0]
+  assert.equal(lec.examRefs, '제115회 · σ_allow = (σ_Y/2)(1 − 0.5×((λ/λ_c))²)')
+})

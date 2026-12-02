@@ -24,10 +24,16 @@ export const getCurrentProfile = cache(async () => {
   if (!user) return null
   const { data } = await createAdminClient()
     .from('profiles')
-    .select('full_name, role, employee_number')
+    .select('full_name, role, access_status, employee_number, verified_at')
     .eq('id', user.id)
     .maybeSingle()
-  return data as { full_name: string | null; role: UserRole; employee_number: string | null } | null
+  return data as {
+    full_name: string | null
+    role: UserRole
+    access_status: 'pending' | 'verified'
+    employee_number: string | null
+    verified_at: string | null
+  } | null
 })
 
 /** 검증된 사용자 id 의 역할. 프로필이 없으면 engineer. */
