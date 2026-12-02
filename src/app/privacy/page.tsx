@@ -49,6 +49,16 @@ export default function PrivacyPage() {
             </p>
           </section>
 
+          <section id="delete">
+            <h2 className="mb-2 text-base font-semibold text-gray-900">3-1. 계정 삭제(회원 탈퇴) 방법</h2>
+            <p>
+              이용자는 언제든지 직접 계정을 삭제할 수 있습니다. 웹과 앱에서 로그인한 뒤 더보기 화면 맨 아래의
+              &lsquo;계정 삭제&rsquo;를 누르면 로그인 계정, 회원정보(사번 연결 포함), 내 사업, 올린 문서, AI 질문 기록,
+              기술사노트 읽음 표시가 즉시 삭제되며 복구할 수 없습니다. 본인확인을 마치지 않은 계정은 본인확인
+              화면 아래의 &lsquo;계정 삭제&rsquo;로 지울 수 있습니다.
+            </p>
+          </section>
+
           <section>
             <h2 className="mb-2 text-base font-semibold text-gray-900">4. 개인정보의 제3자 제공</h2>
             <p>

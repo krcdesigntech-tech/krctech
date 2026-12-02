@@ -15,6 +15,7 @@ import {
   IN_APP_BROWSER_LABEL,
   type InAppBrowser,
 } from '@/lib/in-app-browser'
+import { isNativeApp, signInWithGoogleNative } from '@/lib/native/bridge'
 
 function GoogleIcon() {
   return (
@@ -35,15 +36,36 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [inApp, setInApp] = useState<InAppBrowser>(null)
   const [copied, setCopied] = useState(false)
+  const [nativeError, setNativeError] = useState<string | null>(null)
 
   const supabase = createClient()
 
   useEffect(() => {
-    setInApp(detectInAppBrowser(navigator.userAgent))
+    // 우리 앱(Capacitor) 안이면 인앱 브라우저 경고를 띄우지 않는다 — 앱 전용 로그인 경로를 쓴다.
+    setInApp(isNativeApp() ? null : detectInAppBrowser(navigator.userAgent))
   }, [])
 
   async function handleGoogleLogin() {
     setLoading(true)
+    setNativeError(null)
+    if (isNativeApp()) {
+      // 앱: 시스템 브라우저로 로그인하고 앱으로 돌아와 세션을 받는다(src/lib/native/bridge.ts).
+      try {
+        await signInWithGoogleNative(supabase, {
+          onSuccess: () => window.location.assign(redirectTo.startsWith('/') ? redirectTo : '/dashboard'),
+          onError: (message) => {
+            setNativeError(message)
+            setLoading(false)
+          },
+        })
+        // 브라우저가 열렸다. 사용자가 로그인하지 않고 닫으면 다시 누를 수 있게 한다.
+        setLoading(false)
+      } catch (e) {
+        setNativeError((e as Error).message)
+        setLoading(false)
+      }
+      return
+    }
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -79,6 +101,12 @@ export default function LoginPage() {
         기술박사의 농공노트에 오신 것을 환영합니다.
         <br />Google 계정으로 로그인하세요.
       </p>
+
+      {nativeError && (
+        <p role="alert" className="text-sm text-status-error-ink bg-status-error-light px-3 py-2 rounded-btn mb-4">
+          {nativeError}
+        </p>
+      )}
 
       {hasError && (
         <p className="text-sm text-status-error bg-status-error-light px-3 py-2 rounded-btn mb-4">

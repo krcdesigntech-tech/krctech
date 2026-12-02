@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>연결 안 됨 - 농공노트</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+    font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", Roboto, sans-serif;
+    background: #FAF9F5; color: #141413; text-align: center;
+  }
+  .box { max-width: 360px; }
+  svg { color: #A9583E; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { font-size: 15px; line-height: 1.6; color: #55534E; margin: 0 0 24px; word-break: keep-all; }
+  button {
+    min-width: 160px; height: 48px; border: 0; border-radius: 10px;
+    background: #A9583E; color: #FAF9F5; font-size: 16px; font-weight: 700; font-family: inherit;
+  }
+  button:active { opacity: .85; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M1 1l22 22M16.72 11.06A10.94 10.94 0 0 1 19 12.55M5 12.55a10.94 10.94 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.58 9M1.42 9a15.91 15.91 0 0 1 4.7-2.88M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/>
+    </svg>
+    <h1>서버에 연결할 수 없습니다</h1>
+    <p>인터넷 연결(와이파이·데이터)을 확인한 뒤 다시 시도해 주세요.</p>
+    <button type="button" id="retry">다시 시도</button>
+  </div>
+  <script>
+    // 운영 사이트로 다시 간다 (app.config.json 의 serverUrl 과 같은 주소)
+    var SITE = 'https://krctech.vercel.app/dashboard';
+    function retry() { location.href = SITE; }
+    document.getElementById('retry').addEventListener('click', retry);
+    window.addEventListener('online', retry);
+  </script>
+</body>
+</html>

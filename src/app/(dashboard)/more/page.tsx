@@ -18,6 +18,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
 import { SignOutButton } from '@/components/layout/SignOutButton'
+import { DeleteAccountButton } from '@/components/layout/DeleteAccountButton'
 
 interface Item {
   href: string
@@ -155,6 +156,9 @@ export default async function MorePage() {
           <Link href="/privacy" className="hover:underline">
             개인정보처리방침
           </Link>
+        </p>
+        <p className="text-center">
+          <DeleteAccountButton />
         </p>
       </div>
     </div>

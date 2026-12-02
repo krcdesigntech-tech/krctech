@@ -51,7 +51,9 @@ export async function middleware(request: NextRequest) {
   // 구글이 아닌 방법으로 만든 계정은 본인확인을 통과할 수 없으므로 여기서 계속 막힌다.
   if (user && !isPublicRoute && !isCallbackRoute) {
     const isVerifyPage = pathname === '/verify'
-    const isVerifyApi = pathname.startsWith('/api/auth/verify-employee')
+    // 본인확인 전에도 쓸 수 있는 API: 본인확인, 그리고 계정 삭제(스토어 요건 — 가입만 한 계정도 지울 수 있어야 한다)
+    const isVerifyApi =
+      pathname.startsWith('/api/auth/verify-employee') || pathname === '/api/auth/delete-account'
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')

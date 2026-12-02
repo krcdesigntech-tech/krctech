@@ -1,0 +1,6 @@
+{
+  "appId": "kr.or.ekr.krctech",
+  "appName": "농공노트",
+  "serverUrl": "https://krctech.vercel.app",
+  "supabaseHost": "kapkfrbkxxvexmvjbsyl.supabase.co"
+}

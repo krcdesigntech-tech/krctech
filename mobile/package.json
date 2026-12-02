@@ -1,0 +1,33 @@
+{
+  "name": "nonggongnote-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "기술박사의 농공노트 iOS·Android 앱 (Capacitor 껍데기 — 화면은 운영 사이트를 띄운다)",
+  "scripts": {
+    "sync": "cap sync && node scripts/apply-native-config.mjs",
+    "ios": "npm run sync && cap run ios",
+    "android": "npm run sync && cap run android",
+    "open:ios": "cap open ios",
+    "open:android": "cap open android",
+    "assets": "node scripts/render-assets.mjs && capacitor-assets generate --ios --android --assetPath resources --iconBackgroundColor '#FAF9F5' --splashBackgroundColor '#FAF9F5'"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "10.0.0",
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/ios": "8.6.2",
+    "@capacitor/network": "8.0.1",
+    "@capacitor/share": "8.0.3",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/status-bar": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.2",
+    "sharp": "^0.34.0",
+    "typescript": "5.9.3"
+  }
+}

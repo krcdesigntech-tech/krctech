@@ -6,6 +6,7 @@ import { IdCard, MailCheck, LogOut } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { createClient } from '@/lib/supabase/client'
+import { DeleteAccountButton } from '@/components/layout/DeleteAccountButton'
 
 type Step = 'employee' | 'code'
 
@@ -201,6 +202,9 @@ export default function VerifyPage() {
           <LogOut size={15} aria-hidden="true" />
           다른 계정으로 로그인
         </button>
+        <div className="mt-3">
+          <DeleteAccountButton />
+        </div>
       </div>
     </Card>
   )

@@ -43,7 +43,10 @@
   box-sizing: border-box;
 }
 
+/* 앱(웹뷰)은 화면을 노치·상태바 밑까지 쓴다(viewport-fit=cover). 위쪽 안전 영역만큼 내려서 시작한다.
+   일반 브라우저에서는 이 값이 0 이라 달라지는 것이 없다. */
 body {
+  padding-top: env(safe-area-inset-top);
   font-family: 'Paperlogy', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 400;
   letter-spacing: -0.01em;
