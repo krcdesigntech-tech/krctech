@@ -56,6 +56,6 @@ npm run open:android        # Android Studio 열기
 3. **심사용 계정** — 루트 `.env` 의 `Google_test_ID` 계정은 본인확인 없이 쓸 수 있게 미리 승인해 두었다.
    심사가 끝날 때까지 이 계정을 지우지 않는다. 2단계 인증은 꺼 둔다.
 4. `store/` 의 문구로 스토어 등록 정보와 심사 메모를 채운다. 화면 캡처·화면 녹화를 준비한다.
-5. iOS 는 심사 통과 뒤 **Unlisted 배포**를 신청한다(직원 전용).
+5. iOS 는 심사 통과 뒤 버전 화면에서 수동 출시한다. Unlisted 배포는 하지 않는다(일반 공개, 본인확인으로 직원만 이용).
 
 올릴 때마다 iOS 는 `CURRENT_PROJECT_VERSION`, Android 는 `versionCode` 를 1씩 올린다.

@@ -63,10 +63,13 @@ export function NativeRuntime() {
     let backListener: { remove: () => Promise<void> } | null = null
     const { App } = nativePlugins()
     if (platform === 'android' && App) {
-      App.addListener('backButton', (ev) => {
-        if (ev?.canGoBack) window.history.back()
-        else void App.exitApp()
-      }).then((l) => {
+      // addListener 는 앱에서 Promise 가 아닌 { remove } 를 바로 돌려준다.
+      void Promise.resolve(
+        App.addListener('backButton', (ev) => {
+          if (ev?.canGoBack) window.history.back()
+          else void App.exitApp()
+        })
+      ).then((l) => {
         backListener = l
       })
     }

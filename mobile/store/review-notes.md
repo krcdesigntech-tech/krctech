@@ -9,7 +9,6 @@ Sign-In Information 에는 심사용 구글 계정(루트 `.env` 의 `Google_tes
 1. PURPOSE AND AUDIENCE
 Nonggong Note is an internal work app for employees of Korea Rural Community Corporation (KRC), a Korean government-owned public corporation. It is not intended for the general public.
 Staff use it to look up laws, KRC survey-and-design guidelines, facility specifications and professional-engineer study notes for agricultural civil engineering work, and to ask an AI assistant that answers from those sources and shows the sources it used.
-Because it is for employees only, we are requesting Unlisted App Distribution for this app.
 
 2. HOW TO ACCESS
 - Tap "Google로 로그인" (Sign in with Google) and use the demo account in the Sign-In Information fields. It is pre-approved, so no employee verification is needed.
@@ -37,12 +36,6 @@ The app works the same in all regions. Content is in Korean.
 The app provides no financial, medical or other regulated services. Laws are public information. The developer is a KRC employee building this app for KRC's internal use.
 ```
 
-## Unlisted 배포 신청 (https://developer.apple.com/contact/request/unlisted-app/)
-
-- Who is the app for: Employees of Korea Rural Community Corporation (KRC) only.
-- Why unlisted: The app is an internal work tool. Every feature requires KRC employee verification, so it has no use for the general public.
-- How users get the link: Distributed by the administrator through the organization's internal messenger and email.
-
 ## 반려에 대비
 
 - 4.8 (Sign in with Apple): 로그인 방법이 Google 하나뿐이라 지적될 수 있다. Supabase 에 Apple 제공자를 켜고 로그인 화면에 버튼을 넣으면 된다(웹 배포만, 앱 재빌드 없음).
@@ -57,16 +50,25 @@ The app provides no financial, medical or other regulated services. Laws are pub
 가격(무료), 판매 지역(대한민국만 — 전 세계로 두면 중국 본토 AI 서비스 신고가 필요하다),
 심사 연락처·메모·심사용 계정 이름.
 
-남은 것(본인이 해야 함):
-1. 버전 화면 → 앱 심사 정보 → **암호**: 심사용 구글 계정의 비밀번호 입력 후 저장.
-2. 앱 정보 → **콘텐츠 권한**: 타사 콘텐츠(기술사 강의노트 등)를 쓸 권한이 있는지 본인이 답해야 한다.
-3. 버전 화면 오른쪽 위 **심사에 추가** → 제출.
-4. 통과 뒤 Unlisted 배포 신청(위 문구).
+심사 제출 완료(2026-12-02): 콘텐츠 권한 = "타사 콘텐츠 포함, 필요한 권한 보유"(본인 확인), 출시 방식 = 수동 출시.
+TestFlight: 내부 그룹 "내부 테스트"에 계정 소유자를 테스터로 넣었다(빌드 1.0.0(1) 자동 배포).
+Unlisted 배포는 신청하지 않기로 함(2026-12-02 결정 — KRC 글로벌처럼 일반 공개, 본인확인으로 직원만 이용). 심사 메모에서 Unlisted 문장을 뺌.
+남은 것: 심사 통과 뒤 버전 화면에서 수동 출시.
 
-### Android — Play Console (개발자 계정 CHKOMI, 패키지 `kr.or.ekr.krctech`)
-끝낸 것: 서명된 AAB(`~/Desktop/농공노트_스토어/nonggongnote-1.0.0-1.aab`), 업로드 키(`~/.krctech-keys/` — 비밀번호 관리자에 백업할 것).
-남은 것: '앱 만들기' 화면의 선언 2개(개발자 프로그램 정책, 미국 수출법) 체크는 본인이 해야 한다.
-그 뒤 스토어 등록정보·콘텐츠 등급·데이터 보안 양식·AAB 업로드(내부/비공개 테스트).
-개인 개발자 계정이라 프로덕션 공개 전에 비공개 테스트(테스터 12명, 14일)가 필요하다.
+### Android — Play Console (개발자 계정 CHKOMI, 패키지 `kr.or.ekr.krctech`, 앱 id 4972730628305991733)
+끝낸 것(2026-12-02):
+- 앱 콘텐츠 선언 전부: 개인정보처리방침 URL, 로그인 세부정보(심사용 계정 이름·안내문), 광고 없음, 콘텐츠 등급(IARC, 온라인 콘텐츠만 '예'),
+  타겟층 만 18세 이상, 데이터 보안(이름·이메일·사용자 ID·파일 및 문서·기타 사용자 제작 콘텐츠 수집, 공유 없음, 전송 암호화,
+  계정 삭제 URL `/privacy#delete`), 광고 ID 미사용, 정부 앱 아님, 금융·건강 기능 없음, 판매자 상태 미적용(KRC 글로벌과 동일).
+- 스토어 등록정보: 설명, 아이콘 512, 그래픽 이미지 1024×500, 휴대전화 스크린샷 5장(9:16 로 여백 추가), 카테고리 비즈니스, 연락처 메일.
+  원본은 `~/Desktop/농공노트_스토어/play/`.
+- 내부 테스트: 1 (1.0.0) 출시됨, 테스터 목록 "KRC 직원"(26명).
+- 비공개 테스트(Alpha): 국가 대한민국, 테스터 "KRC 직원", 1 (1.0.0) 버전 초안 저장 — 게시 개요에서 제출 대기.
+
+- 심사 제출 완료(2026-12-02): 로그인 세부정보 비밀번호는 본인이 입력, 게시 개요에서 변경사항 15개를 검토로 전송("검토 중인 변경사항").
+
+남은 것:
+1. 검토 통과(보통 7일 이내) 뒤 비공개 테스트 참여 링크를 "KRC 직원" 테스터에게 공유.
+2. 12명 이상 참여·14일 유지 뒤 프로덕션 액세스 신청.
 
 화면 캡처 원본: `~/Desktop/농공노트_스토어/screenshots/` (심사용 계정으로 만든 실제 화면).

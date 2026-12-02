@@ -15,10 +15,11 @@ type Listener = { remove: () => Promise<void> }
 
 interface CapacitorPlugins {
   App?: {
+    /** 앱에 주입된 구현은 Promise 가 아니라 Listener 를 바로 돌려준다 — `.then` 을 직접 붙이지 말 것. */
     addListener: (
       event: string,
       cb: (ev: { url?: string; canGoBack?: boolean; isActive?: boolean }) => void
-    ) => Promise<Listener>
+    ) => Promise<Listener> | Listener
     exitApp: () => Promise<void>
   }
   Browser?: {

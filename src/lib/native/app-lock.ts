@@ -162,25 +162,28 @@ export function startAppLock(): () => void {
 
   let listener: { remove: () => Promise<void> } | null = null
   const { App } = nativePlugins()
-  App?.addListener('appStateChange', (state) => {
-    if (!state.isActive) {
-      // 나갈 때: 시각을 남기고, 앱 전환 화면에 내용이 보이지 않게 가린다.
-      store.set(BG_AT, String(Date.now()))
-      if (isAppLockEnabled() && !isPublicScreen()) showCover(false)
-      return
-    }
-    const at = Number(store.get(BG_AT, '0'))
-    if (at && Date.now() - at > LOCK_AFTER_MS) {
-      try {
-        sessionStorage.removeItem(UNLOCKED)
-      } catch {
-        /* 무시 */
+  // 앱에 주입된 addListener 는 Promise 가 아니라 { remove } 를 바로 돌려준다 — Promise.resolve 로 감싼다.
+  void Promise.resolve(
+    App?.addListener('appStateChange', (state) => {
+      if (!state.isActive) {
+        // 나갈 때: 시각을 남기고, 앱 전환 화면에 내용이 보이지 않게 가린다.
+        store.set(BG_AT, String(Date.now()))
+        if (isAppLockEnabled() && !isPublicScreen()) showCover(false)
+        return
       }
-    }
-    if (needsLock()) void unlock()
-    else hideCover()
-  }).then((l) => {
-    listener = l
+      const at = Number(store.get(BG_AT, '0'))
+      if (at && Date.now() - at > LOCK_AFTER_MS) {
+        try {
+          sessionStorage.removeItem(UNLOCKED)
+        } catch {
+          /* 무시 */
+        }
+      }
+      if (needsLock()) void unlock()
+      else hideCover()
+    })
+  ).then((l) => {
+    listener = l ?? null
   })
 
   return () => {
