@@ -83,7 +83,6 @@ export interface RecentQuestion {
 }
 
 interface Props {
-  userName: string
   /** 준비 완료된 공용 자료 수 */
   sharedCount: number
   /** 준비 완료된 내 문서 수 (만료 전) */
@@ -132,7 +131,7 @@ const EXAMPLE_GROUPS: Array<{ key: string; label: string; desc: string; icon: ty
 
 const MAX_QUESTION = 2000
 
-export function AskPanel({ userName, sharedCount, myCount, recent, initialQuestion = '', initialHistoryId }: Props) {
+export function AskPanel({ sharedCount, myCount, recent, initialQuestion = '', initialHistoryId }: Props) {
   const [question, setQuestion] = useState(initialQuestion)
   const [asked, setAsked] = useState('')
   const [answer, setAnswer] = useState('')
@@ -283,8 +282,7 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
     <div className="space-y-8">
       {/* ── 질문 입력 ─────────────────────────────────────────────── */}
       <section aria-labelledby="ask-heading">
-        <p className="text-sm text-gray-600">안녕하세요, {userName}님</p>
-        <h2 id="ask-heading" className="mt-1 text-2xl sm:text-[28px] font-bold text-gray-900 leading-tight">
+        <h2 id="ask-heading" className="text-2xl sm:text-[28px] font-bold text-gray-900 leading-tight">
           무엇을 검토할까요?
         </h2>
 

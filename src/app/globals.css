@@ -1,26 +1,42 @@
-/* 본문용 Pretendard (가변 굵기 — 긴 글에서 보통·굵게를 또렷이 구분). @import 는 맨 앞에 와야 한다 */
-@import url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* 학교안심 알림장 — OFL 무료 한글 폰트 (jsDelivr CDN) */
+/*
+ * Paperlogy — 사이트 전체 글꼴. 파일은 public/fonts 에 두고 직접 내려준다(외부 CDN 에 기대지 않는다).
+ * 굵기는 글의 성격에 따라 넷으로 나눠 쓴다.
+ *   400 Regular  : 본문, 긴 글, 설명
+ *   500 Medium   : 메뉴, 버튼, 라벨, 표 머리처럼 짧고 눌러 보는 글
+ *   600 SemiBold : 소제목, 목록의 항목 이름, 본문 안의 강조
+ *   700 Bold     : 화면 제목, 큰 제목
+ */
 @font-face {
-  font-family: 'Hakgyoansim Allimjang';
-  font-weight: 300 500;
+  font-family: 'Paperlogy';
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fonts-archive/HakgyoansimAllimjang/HakgyoansimAllimjang-R.woff2') format('woff2'),
-       url('https://cdn.jsdelivr.net/gh/fonts-archive/HakgyoansimAllimjang/HakgyoansimAllimjang-R.woff') format('woff');
+  src: url('/fonts/Paperlogy-4Regular.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Hakgyoansim Allimjang';
-  font-weight: 600 900;
+  font-family: 'Paperlogy';
+  font-weight: 500;
   font-style: normal;
   font-display: swap;
-  src: url('https://cdn.jsdelivr.net/gh/fonts-archive/HakgyoansimAllimjang/HakgyoansimAllimjang-B.woff2') format('woff2'),
-       url('https://cdn.jsdelivr.net/gh/fonts-archive/HakgyoansimAllimjang/HakgyoansimAllimjang-B.woff') format('woff');
+  src: url('/fonts/Paperlogy-5Medium.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Paperlogy';
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/Paperlogy-6SemiBold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Paperlogy';
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/Paperlogy-7Bold.woff2') format('woff2');
 }
 
 * {
@@ -28,18 +44,30 @@
 }
 
 body {
-  font-family: 'Hakgyoansim Allimjang', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Paperlogy', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
   background-color: #faf9f5;
   color: #141413;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Display headings use the same brand font, tracked slightly tighter */
+/* 굵기 위계: 제목 700 · 소제목 600. (크기는 각 화면의 클래스가 정한다) */
 @layer base {
-  h1, h2, h3 {
-    font-family: 'Hakgyoansim Allimjang', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-    letter-spacing: -0.01em;
+  h1, h2 {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  h3, h4 {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  button, label, th, summary {
+    font-weight: 500;
+  }
+  strong, b {
+    font-weight: 600;
   }
 }
 
@@ -77,15 +105,10 @@ body {
   border-radius: 4px;
 }
 
-/*
- * 긴 글(AI 답변·실무요령 본문)은 Pretendard 로.
- * 학교안심 알림장은 보통(R)·굵게(B) 두 굵기뿐이고 보통도 획이 두꺼워, 긴 글에서 강조와 본문이 구분되지 않는다.
- * 본문 400 · 강조 700 · 제목 700 으로 위계를 둔다.
- */
+/* 긴 글(AI 답변·실무요령 본문): 본문 400 · 강조 600 · 제목 700 으로 위계를 둔다. */
 .prose-chat, .guide-content {
-  font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   font-weight: 400;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
 }
 
 /* 답변 본문 — 읽기 편한 크기·줄간격·폭 */
@@ -110,7 +133,7 @@ body {
 .prose-chat h2 { font-size: 1.125rem; }
 .prose-chat h3, .prose-chat h4 { font-size: 1rem; }
 .prose-chat p { margin-bottom: 0.875rem; }
-.prose-chat strong { font-weight: 700; color: #141413; }
+.prose-chat strong { font-weight: 600; color: #141413; }
 .prose-chat li::marker { color: #8e8b82; }
 .prose-chat h1, .prose-chat h2, .prose-chat h3, .prose-chat h4 { font-family: inherit; }
 .prose-chat a { color: #8a4732; text-decoration: underline; text-underline-offset: 2px; }
@@ -165,7 +188,7 @@ body {
   text-align: left;
   vertical-align: top;
 }
-.prose-chat th { background: #f5f0e8; font-weight: 700; color: #141413; }
+.prose-chat th { background: #f5f0e8; font-weight: 600; color: #141413; }
 
 /* ── 조사설계실무요령 본문 ─────────────────────────────────────────── */
 .guide-content { font-size: 1rem; line-height: 1.85; color: #3d3d3a; }
@@ -227,7 +250,7 @@ body {
 }
 .note-body p, .note-body .lead, .note-body .pref { margin: 0.5rem 0; }
 .note-body .lead { font-weight: 600; color: #141413; }
-.note-body b { font-weight: 700; color: #141413; }
+.note-body b { font-weight: 600; color: #141413; }
 .note-body ul, .note-body ol { margin: 0.375rem 0 0.75rem; padding-left: 1.375rem; }
 .note-body ol { list-style: decimal; }
 .note-body ul { list-style: disc; }
@@ -280,7 +303,7 @@ body {
   text-align: left;
   vertical-align: top;
 }
-.note-body th { background: #f5f0e8; font-weight: 700; color: #141413; white-space: nowrap; }
+.note-body th { background: #f5f0e8; font-weight: 600; color: #141413; white-space: nowrap; }
 
 /* 그림 */
 .note-body .fig { margin: 1rem auto 1.25rem; text-align: center; }

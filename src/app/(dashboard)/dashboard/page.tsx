@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowRight, BookOpen } from 'lucide-react'
-import { getCurrentUser, getCurrentProfile } from '@/lib/supabase/auth'
+import { getCurrentUser } from '@/lib/supabase/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
@@ -55,7 +55,7 @@ function dedupeRecent(rows: RecentQuestion[], limit: number): RecentQuestion[] {
  * 질문 창 → 답변·근거 → 내 최근 질문 → 주제별 가이드 순서로 한 화면에 둔다.
  */
 export default async function AskHomePage({ searchParams }: { searchParams?: { q?: string; h?: string } }) {
-  const [user, profile] = await Promise.all([getCurrentUser(), getCurrentProfile()])
+  const user = await getCurrentUser()
   if (!user) redirect('/login')
 
   // 모든 조회는 로그인 사용자 id 로 범위를 좁힌 관리 클라이언트로 한다.
@@ -89,7 +89,6 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
     list: topics.filter((t) => t.category === cat),
   })).filter((g) => g.list.length > 0)
 
-  const userName = profile?.full_name || user.email?.split('@')[0] || '사용자'
 
   return (
     <div>
@@ -97,7 +96,6 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
       <div className="max-w-[880px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
         <AskPanel
           key={`${searchParams?.q ?? ''}|${searchParams?.h ?? ''}`}
-          userName={userName}
           sharedCount={shared.count ?? 0}
           myCount={mine.count ?? 0}
           recent={recent}
