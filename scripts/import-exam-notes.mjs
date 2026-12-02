@@ -1,14 +1,15 @@
 /**
  * 기술사노트 가져오기 (로컬 실행, tsx).
  *
- *   npx tsx scripts/import-exam-notes.mjs [--dry-run] [--skip-figures]
+ *   npx tsx scripts/import-exam-notes.mjs [--dry-run] [--skip-figures] [--book=struct]
  *
  * `기술사 학습노트/` 의 강의노트 HTML 을 장·문제 단위로 나눠 exam_note_* 테이블에 넣고,
  * 그림을 Storage 버킷 `exam-notes` 에 올린다. 다시 돌리면 책 단위로 통째로 바꿔 넣는다.
  *
  * 그림: 원본 HTML 은 그림 파일을 상대 경로로만 가리키고 파일은 폴더에 없다.
- *   - 같은 이름의 PDF 가 있으면 `pdfimages`(poppler)로 그림을 뽑아, 문서에 나온 차례대로 맞춘다.
- *     (PDF 의 그림 수와 HTML 의 그림 수가 같을 때만. 다르면 그 책의 그림은 올리지 않는다)
+ *   - 같은 이름의 PDF(또는 figureSource 로 지정한 원본 PDF·HTML 쌍)가 있으면 `pdfimages`(poppler)로
+ *     그림을 뽑아, 문서에 나온 차례대로 맞춘다.
+ *     (PDF 의 그림 수와 원본 HTML 의 그림 수가 같을 때만. 다르면 그 책의 그림은 올리지 않는다)
  *   - 그림을 올리지 못한 책은 본문에서 그림 자리를 지우고 그림 설명만 남긴다.
  *
  * 필요한 환경 변수: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
@@ -27,9 +28,15 @@ const KNOWN = {
   '농어업토목기술사 강의노트': { id: 'nong', short: '농어업토목', ord: 1 },
   '수자원개발기술사 강의노트': { id: 'water', short: '수자원개발', ord: 2 },
   '토목시공기술사 강의노트': { id: 'civil', short: '토목시공', ord: 3 },
+  '토목구조기술사 강의노트': { id: 'struct', short: '토목구조', ord: 4, figureSource: '토목구조기술사 회별 풀이' },
 }
+const args = process.argv.slice(2)
+const dryRun = args.includes('--dry-run')
+const skipFigures = args.includes('--skip-figures')
+const onlyBook = args.find((a) => a.startsWith('--book='))?.slice('--book='.length) ?? null
+
 const BOOKS = readdirSync(DIR)
-  .filter((f) => f.endsWith('.html') && !f.startsWith('.'))
+  .filter((f) => f.normalize('NFC').endsWith('강의노트.html') && !f.startsWith('.'))
   .map((f) => f.normalize('NFC').replace(/\.html$/, ''))
   .map((file, i) => {
     const known = KNOWN[file]
@@ -37,12 +44,10 @@ const BOOKS = readdirSync(DIR)
     const id = 'b' + Array.from(file).reduce((h, ch) => (h * 31 + ch.codePointAt(0)) >>> 0, 7).toString(36)
     return { file, id, short: file.replace(/기술사\s*강의노트$/, '').trim() || file, ord: 10 + i }
   })
+  .filter((b) => !onlyBook || b.id === onlyBook)
   .sort((x, y) => x.ord - y.ord)
 const BUCKET = 'exam-notes'
 
-const args = process.argv.slice(2)
-const dryRun = args.includes('--dry-run')
-const skipFigures = args.includes('--skip-figures')
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!dryRun && (!url || !key)) {
@@ -103,21 +108,38 @@ for (const book of BOOKS) {
   const figureNames = lectures.flatMap((l) => l.figures)
 
   // ── 그림 ──────────────────────────────────────────────────────────────
+  // figureSource 가 있으면 원본 HTML 의 그림 차례와 원본 PDF 를 1:1 로 맞춘 뒤 파일 이름으로 매핑한다
+  // (회별 원본을 과목별로 재배치한 강의노트에서도 그림 차례가 정확히 맞도록).
   let figuresReady = false
-  const pdfPath = findFile(`${book.file}.pdf`)
+  const figBase = book.figureSource ?? book.file
+  const pdfPath = findFile(`${figBase}.pdf`)
   if (!skipFigures && figureNames.length && pdfPath) {
+    const srcHtmlPath = book.figureSource ? findFile(`${book.figureSource}.html`) : htmlPath
+    const srcFigureNames =
+      book.figureSource && srcHtmlPath
+        ? parseNoteHtml(readFileSync(srcHtmlPath, 'utf8'), book.id).chapters.flatMap((c) =>
+            c.lectures.flatMap((l) => l.figures)
+          )
+        : figureNames
     const images = extractPdfImages(pdfPath)
     if (!images) {
       console.log(`[${book.id}] pdfimages 를 실행하지 못해 그림을 건너뜁니다.`)
-    } else if (images.length !== figureNames.length) {
-      console.log(`[${book.id}] PDF 그림 ${images.length}개 ≠ 본문 그림 ${figureNames.length}개 — 차례를 맞출 수 없어 그림을 건너뜁니다.`)
-    } else if (dryRun) {
-      figuresReady = true
-      console.log(`[${book.id}] 그림 ${images.length}개를 올릴 수 있습니다(--dry-run).`)
+    } else if (images.length !== srcFigureNames.length) {
+      console.log(`[${book.id}] PDF 그림 ${images.length}개 ≠ 원본 그림 ${srcFigureNames.length}개 — 차례를 맞출 수 없어 그림을 건너뜁니다.`)
     } else {
-      const n = await uploadFigures(book.id, figureNames, images)
-      figuresReady = true
-      console.log(`[${book.id}] 그림 ${n}개를 올렸습니다.`)
+      const byName = new Map(srcFigureNames.map((name, idx) => [name, images[idx]]))
+      const missing = figureNames.filter((name) => !byName.has(name))
+      if (missing.length) {
+        console.log(`[${book.id}] 원본 PDF 에 없는 그림 ${missing.length}개(${missing[0]} 등) — 그림을 건너뜁니다.`)
+      } else if (dryRun) {
+        figuresReady = true
+        console.log(`[${book.id}] 그림 ${figureNames.length}개를 올릴 수 있습니다(--dry-run).`)
+      } else {
+        const uniqueNames = Array.from(new Set(figureNames))
+        const n = await uploadFigures(book.id, uniqueNames, uniqueNames.map((name) => byName.get(name)))
+        figuresReady = true
+        console.log(`[${book.id}] 그림 ${n}개를 올렸습니다.`)
+      }
     }
   } else if (figureNames.length) {
     console.log(`[${book.id}] 그림 원본(PDF)이 없어 그림 ${figureNames.length}개는 설명만 보입니다.`)
