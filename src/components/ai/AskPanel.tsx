@@ -23,6 +23,7 @@ import {
 import { Badge } from '@/components/ui/Badge'
 import { Spinner } from '@/components/ui/Spinner'
 import { QuickUploadModal } from '@/components/documents/QuickUploadModal'
+import { HistoryDrawer } from './HistoryDrawer'
 import { daysLeft } from '@/lib/documents/limits'
 
 type Rating = 'up' | 'down' | 'insufficient'
@@ -76,18 +77,11 @@ interface NoteSource {
 
 type Source = LawSource | DocSource | GuidelineSource | FacilitySource | NoteSource
 
-export interface RecentQuestion {
-  id: string
-  question: string
-  created_at: string
-}
-
 interface Props {
   /** 준비 완료된 공용 자료 수 */
   sharedCount: number
   /** 준비 완료된 내 문서 수 (만료 전) */
   myCount: number
-  recent: RecentQuestion[]
   /** 기록 화면에서 넘어온 경우: 저장된 답변을 바로 연다 */
   initialHistoryId?: string
   /** 체크리스트 항목에서 넘어온 질문 */
@@ -131,7 +125,7 @@ const EXAMPLE_GROUPS: Array<{ key: string; label: string; desc: string; icon: ty
 
 const MAX_QUESTION = 2000
 
-export function AskPanel({ sharedCount, myCount, recent, initialQuestion = '', initialHistoryId }: Props) {
+export function AskPanel({ sharedCount, myCount, initialQuestion = '', initialHistoryId }: Props) {
   const [question, setQuestion] = useState(initialQuestion)
   const [asked, setAsked] = useState('')
   const [answer, setAnswer] = useState('')
@@ -141,6 +135,7 @@ export function AskPanel({ sharedCount, myCount, recent, initialQuestion = '', i
   const [qaLogId, setQaLogId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Rating | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [myDocs, setMyDocs] = useState(myCount)
   /** 저장된 기록을 보고 있을 때 그 기록의 시각. 새로 질문하면 null. */
   const [viewingAt, setViewingAt] = useState<string | null>(null)
@@ -282,9 +277,22 @@ export function AskPanel({ sharedCount, myCount, recent, initialQuestion = '', i
     <div className="space-y-8">
       {/* ── 질문 입력 ─────────────────────────────────────────────── */}
       <section aria-labelledby="ask-heading">
-        <h2 id="ask-heading" className="text-2xl sm:text-[28px] font-bold text-gray-900 leading-tight">
-          무엇을 검토할까요?
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="ask-heading" className="text-2xl sm:text-[28px] font-bold text-gray-900 leading-tight">
+            무엇을 검토할까요?
+          </h2>
+          {/* 내 질문 기록 — 누르면 왼쪽에서 패널이 나온다 */}
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={historyOpen}
+            className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-gray-300 bg-white text-sm font-medium text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors"
+          >
+            <History size={15} aria-hidden="true" />
+            질문 기록
+          </button>
+        </div>
 
         <form
           onSubmit={(e) => {
@@ -565,36 +573,12 @@ export function AskPanel({ sharedCount, myCount, recent, initialQuestion = '', i
         )}
       </div>
 
-      {/* ── 내 최근 질문 ──────────────────────────────────────────── */}
-      {recent.length > 0 && (
-        <section aria-labelledby="recent-heading">
-          <h2 id="recent-heading" className="flex items-center gap-2 text-base font-bold text-gray-900">
-            <History size={17} className="text-gray-500" aria-hidden="true" />
-            내 질문 기록
-            <Link href="/history" className="ml-auto text-sm font-medium text-primary-700 hover:underline">
-              전체 보기
-            </Link>
-          </h2>
-          <p className="mt-1 text-[13px] text-gray-600">질문과 답변은 30일 동안 보관됩니다. 누르면 받은 답변을 다시 엽니다.</p>
-          <ul className="mt-3 rounded-card border border-gray-200 bg-white divide-y divide-gray-200">
-            {recent.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => viewHistory(r.id)}
-                  className="w-full flex items-center justify-between gap-4 px-5 py-3.5 text-left hover:bg-gray-100 disabled:opacity-60 transition-colors first:rounded-t-card last:rounded-b-card"
-                >
-                  <span className="text-[15px] text-gray-900 line-clamp-1">{r.question}</span>
-                  <span className="text-xs text-gray-600 shrink-0">
-                    {new Date(r.created_at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <HistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        onSelect={viewHistory}
+        activeId={viewingAt ? qaLogId : null}
+      />
 
       <QuickUploadModal
         open={uploadOpen}

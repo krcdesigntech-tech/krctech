@@ -7,8 +7,7 @@ import { getCurrentUser } from '@/lib/supabase/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
-import { historyCutoff } from '@/lib/ask/history'
-import { AskPanel, type RecentQuestion } from '@/components/ai/AskPanel'
+import { AskPanel } from '@/components/ai/AskPanel'
 import type { LegalCategory } from '@/types/law.types'
 
 const CATEGORY_ORDER: LegalCategory[] = [
@@ -36,20 +35,6 @@ interface TopicRow {
   ord: number
 }
 
-/** 같은 질문을 여러 번 한 경우 한 번만 보여준다. */
-function dedupeRecent(rows: RecentQuestion[], limit: number): RecentQuestion[] {
-  const seen = new Set<string>()
-  const out: RecentQuestion[] = []
-  for (const r of rows) {
-    const key = r.question.replace(/\s+/g, '')
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(r)
-    if (out.length >= limit) break
-  }
-  return out
-}
-
 /**
  * 첫 화면 = AI 질문.
  * 질문 창 → 답변·근거 → 내 최근 질문 → 주제별 가이드 순서로 한 화면에 둔다.
@@ -62,7 +47,7 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
   const db = createAdminClient()
   const nowIso = new Date().toISOString()
 
-  const [shared, mine, recentRes, topicsRes] = await Promise.all([
+  const [shared, mine, topicsRes] = await Promise.all([
     db.from('documents').select('id', { count: 'exact', head: true }).eq('scope', 'shared').eq('status', 'ready'),
     db
       .from('documents')
@@ -71,18 +56,9 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
       .eq('user_id', user.id)
       .eq('status', 'ready')
       .gt('expires_at', nowIso),
-    db
-      .from('qa_logs')
-      .select('id, question, created_at')
-      .eq('user_id', user.id)
-      .in('status', ['success', 'empty'])
-      .gt('created_at', historyCutoff()) // 기록은 30일 동안만 보인다
-      .order('created_at', { ascending: false })
-      .limit(20),
     db.from('legal_topics').select('id, category, title, ord').order('ord', { ascending: true }),
   ])
 
-  const recent = dedupeRecent((recentRes.data ?? []) as RecentQuestion[], 5)
   const topics = (topicsRes.data ?? []) as TopicRow[]
   const grouped = CATEGORY_ORDER.map((cat) => ({
     cat,
@@ -98,7 +74,6 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
           key={`${searchParams?.q ?? ''}|${searchParams?.h ?? ''}`}
           sharedCount={shared.count ?? 0}
           myCount={mine.count ?? 0}
-          recent={recent}
           initialQuestion={searchParams?.q ?? ''}
           initialHistoryId={searchParams?.h}
         />
