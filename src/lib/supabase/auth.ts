@@ -46,3 +46,14 @@ export async function getUserRole(userId: string): Promise<UserRole> {
   const role = (data as { role?: UserRole } | null)?.role
   return role === 'admin' || role === 'manager' ? role : 'engineer'
 }
+
+/** 본인확인 완료 또는 관리자인지 확인한다(미들웨어 외 API 심층 방어용). */
+export async function isVerifiedAccount(userId: string): Promise<boolean> {
+  const { data } = await createAdminClient()
+    .from('profiles')
+    .select('role, access_status')
+    .eq('id', userId)
+    .maybeSingle()
+  const row = data as { role?: UserRole; access_status?: string } | null
+  return row?.role === 'admin' || row?.access_status === 'verified'
+}

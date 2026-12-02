@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isGoogleUser } from './employee-verify'
 import { loadVerifyProfile, type VerifyResult } from './verify-service'
+import { getClientIp } from '@/lib/security'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /** 본인확인 API 공통 처리: 로그인·구글 계정 확인 → 프로필 → handler. */
@@ -39,8 +40,7 @@ export async function handleVerifyRequest(
   }
 
   const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
-  // Vercel 이 붙이는 실제 접속 주소. 여러 개면 맨 앞이 클라이언트.
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null
+  const ip = getClientIp(request)
 
   const result = await handler(db, profile, body, ip)
   return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'no-store' } })

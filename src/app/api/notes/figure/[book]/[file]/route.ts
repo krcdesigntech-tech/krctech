@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isVerifiedAccount } from '@/lib/supabase/auth'
 
 /**
  * GET /api/notes/figure/{book}/{file} — 기술사노트 그림.
  *
- * 그림은 비공개 버킷에 있고, 로그인(과 미들웨어의 본인확인)을 거친 요청에만 내려준다.
- * 주소가 알려져도 로그인 없이는 볼 수 없다.
+ * 그림은 비공개 버킷에 있고, 로그인 + 본인확인을 마친 요청에만 내려준다.
  */
 export async function GET(
   _request: NextRequest,
@@ -18,6 +18,9 @@ export async function GET(
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다.' }, { status: 401 })
+  if (!(await isVerifiedAccount(user.id))) {
+    return NextResponse.json({ error: '본인확인이 필요합니다.', code: 'VERIFY_REQUIRED' }, { status: 403 })
+  }
 
   // 경로 조작 방지: 정해진 모양의 이름만 받는다.
   if (!/^[a-z0-9]{1,16}$/.test(book) || !/^[\w.-]{1,80}\.(png|jpg|jpeg|webp|gif)$/i.test(file) || file.includes('..')) {

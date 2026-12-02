@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/law/auth'
+import { isValidCronRequest } from '@/lib/security'
 import { createServiceClient } from '@/lib/supabase/server'
 import { resolveReferenceLatest } from '@/lib/law/resolver'
 import { purgeExpired } from '@/lib/law/cache'
@@ -19,8 +20,7 @@ export const maxDuration = 300
  * `x-vercel-cron` header — we accept those without admin login.
  */
 export async function POST(request: Request) {
-  const cronHeader = request.headers.get('x-vercel-cron')
-  if (!cronHeader) {
+  if (!isValidCronRequest(request)) {
     const admin = await requireAdmin()
     if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }

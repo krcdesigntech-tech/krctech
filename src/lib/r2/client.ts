@@ -3,6 +3,7 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
@@ -24,14 +25,21 @@ export function getR2Key(userId: string, documentId: string, filename: string): 
 
 export async function generateUploadPresignedUrl(
   r2Key: string,
-  contentType: string
+  contentType: string,
+  contentLength?: number
 ): Promise<string> {
   const command = new PutObjectCommand({
     Bucket: BUCKET,
     Key: r2Key,
     ContentType: contentType,
+    ...(typeof contentLength === 'number' && contentLength > 0 ? { ContentLength: contentLength } : {}),
   })
   return getSignedUrl(r2Client, command, { expiresIn: 900 }) // 15 minutes
+}
+
+export async function getR2ObjectSize(r2Key: string): Promise<number | null> {
+  const head = await r2Client.send(new HeadObjectCommand({ Bucket: BUCKET, Key: r2Key }))
+  return typeof head.ContentLength === 'number' ? head.ContentLength : null
 }
 
 export async function deleteR2Object(r2Key: string): Promise<void> {

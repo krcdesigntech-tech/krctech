@@ -2,8 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { Search } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
-import { listTerms } from '@/lib/guidelines/queries'
+import { getCachedTerms } from '@/lib/guidelines/cached'
 import { SetupNotice } from '@/components/guidelines/SetupNotice'
 
 /** 한글 초성 (가나다 묶음) */
@@ -25,10 +24,9 @@ const sectionLabel = (id: string) => {
 
 export default async function TermsPage({ searchParams }: { searchParams?: { q?: string } }) {
   const q = (searchParams?.q ?? '').trim()
-  const db = await createClient()
   let terms
   try {
-    terms = await listTerms(db)
+    terms = await getCachedTerms()
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }

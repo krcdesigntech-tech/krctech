@@ -4,16 +4,13 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Building2, MessageSquareText } from 'lucide-react'
 import { clsx } from 'clsx'
-import { createClient } from '@/lib/supabase/server'
+import { chapterRun, childrenOf, searchTerms } from '@/lib/guidelines/queries'
 import {
-  chapterRun,
-  childrenOf,
-  getSection,
-  getToc,
-  getVolume,
-  listFacilityTypes,
-  searchTerms,
-} from '@/lib/guidelines/queries'
+  getCachedFacilityTypes,
+  getCachedSection,
+  getCachedToc,
+  getCachedVolumes,
+} from '@/lib/guidelines/cached'
 import { pageLabel, sectionPageRange } from '@/lib/guidelines/pages'
 import { SectionBlocks } from '@/components/guidelines/SectionBlocks'
 import { PdfPagePane } from '@/components/guidelines/PdfPagePane'
@@ -24,8 +21,7 @@ import type { TocEntry } from '@/lib/guidelines/types'
 const href = (s: Pick<TocEntry, 'id'>) => `/guidelines/s/${encodeURIComponent(s.id)}`
 
 export async function generateMetadata({ params }: { params: { id: string } }) {
-  const db = await createClient()
-  const s = await getSection(db, decodeURIComponent(params.id)).catch(() => null)
+  const s = await getCachedSection(decodeURIComponent(params.id)).catch(() => null)
   return { title: s ? `${s.num} ${s.title} — 조사설계실무요령` : '조사설계실무요령' }
 }
 
@@ -37,20 +33,20 @@ export default async function SectionPage({
   searchParams?: { q?: string }
 }) {
   const id = decodeURIComponent(params.id)
-  const db = await createClient()
   let section
   try {
-    section = await getSection(db, id)
+    section = await getCachedSection(id)
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }
   if (!section) notFound()
 
-  const [vol, toc, facilityTypes] = await Promise.all([
-    getVolume(db, section.volume_id),
-    getToc(db, section.volume_id),
-    listFacilityTypes(db).catch(() => []),
+  const [volumes, toc, facilityTypes] = await Promise.all([
+    getCachedVolumes(),
+    getCachedToc(section.volume_id),
+    getCachedFacilityTypes().catch(() => []),
   ])
+  const vol = volumes.find((v) => v.id === section.volume_id) ?? null
   const at = toc.findIndex((s) => s.id === section.id)
   const prev = at > 0 ? toc[at - 1] : null
   const next = at >= 0 && at < toc.length - 1 ? toc[at + 1] : null
@@ -204,7 +200,7 @@ export default async function SectionPage({
 
           <nav aria-label="앞뒤 절" className="mt-8 grid gap-3 sm:grid-cols-2 border-t border-gray-200 pt-5">
             {prev ? (
-              <Link href={href(prev)} className="rounded-card border border-gray-200 bg-white px-4 py-3 hover:border-primary-600">
+              <Link href={href(prev)} prefetch={true} className="rounded-card border border-gray-200 bg-white px-4 py-3 hover:border-primary-600">
                 <span className="flex items-center gap-1 text-xs text-gray-600">
                   <ArrowLeft size={13} aria-hidden="true" /> 앞 절
                 </span>
@@ -218,6 +214,7 @@ export default async function SectionPage({
             {next && (
               <Link
                 href={href(next)}
+                prefetch={true}
                 className="rounded-card border border-gray-200 bg-white px-4 py-3 text-right hover:border-primary-600"
               >
                 <span className="flex items-center justify-end gap-1 text-xs text-gray-600">

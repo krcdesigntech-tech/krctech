@@ -29,7 +29,7 @@ export async function GET() {
     .select('id, full_name, email, role, department, avatar_url, created_at')
     .order('created_at', { ascending: false })
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: '사용자 목록을 불러오지 못했습니다.' }, { status: 500 })
 
   // Get last login for each user
   const { data: lastLogins } = await serviceClient
@@ -82,7 +82,7 @@ export async function PATCH(request: NextRequest) {
     .update({ role, updated_at: new Date().toISOString() })
     .eq('id', userId)
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: '역할 변경에 실패했습니다.' }, { status: 500 })
 
   return NextResponse.json({ success: true })
 }

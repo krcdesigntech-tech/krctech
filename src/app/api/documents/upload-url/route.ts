@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const uploadUrl = await generateUploadPresignedUrl(r2Key, mimeType)
+  const uploadUrl = await generateUploadPresignedUrl(r2Key, mimeType, fileSizeBytes)
 
   return NextResponse.json({
     uploadUrl,

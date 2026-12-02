@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/supabase/auth'
-import { getR2ObjectBuffer } from '@/lib/r2/client'
+import { getR2ObjectBuffer, getR2ObjectSize } from '@/lib/r2/client'
 import { parseDocument, getFileTypeFromExtension, SupportedFileType } from '@/lib/document-processor'
 import { chunkText } from '@/lib/document-processor/chunker'
 import { embedTexts } from '@/lib/llm/hf-embeddings'
@@ -60,6 +60,17 @@ export async function POST(
     // ── 1) 준비 (chunk_count 가 비어 있으면 아직 조각을 만들지 않은 문서) ──────────
     let total = doc.chunk_count
     if (total == null) {
+      // 본문을 메모리에 올리기 전에 HEAD 로 실제 크기를 먼저 검증한다(OOM 방지).
+      const remoteSize = await getR2ObjectSize(doc.r2_key)
+      if (remoteSize != null) {
+        const preCheck = checkActualSize(
+          isPersonal ? 'personal' : 'shared',
+          Number(doc.file_size_bytes),
+          remoteSize
+        )
+        if (!preCheck.ok) throw new Error(preCheck.message)
+      }
+
       const buffer = await getR2ObjectBuffer(doc.r2_key)
 
       // 업로드 주소 발급 때의 크기는 브라우저가 알려준 값이므로 실제 크기를 다시 확인한다.

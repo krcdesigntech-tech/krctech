@@ -1,15 +1,15 @@
 import { createServerClient } from '@supabase/ssr'
 import { type CookieOptions } from '@supabase/ssr'
 import { NextRequest, NextResponse } from 'next/server'
+import { resolveRedirectBase, safeInternalPath } from '@/lib/security'
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url)
+  const { searchParams } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/dashboard'
+  const next = safeInternalPath(searchParams.get('next'), '/dashboard')
 
-  // Vercel 프록시 뒤에서는 x-forwarded-host를 사용해야 올바른 도메인을 얻을 수 있음
-  const forwardedHost = request.headers.get('x-forwarded-host')
-  const redirectBase = forwardedHost ? `https://${forwardedHost}` : origin
+  // 허용된 호스트만 신뢰해 Host 위조 및 Open Redirect 를 차단한다.
+  const redirectBase = resolveRedirectBase(request)
 
   if (code) {
     // 미들웨어 패턴과 동일하게: response에 직접 쿠키를 설정해야 브라우저에 전달됨

@@ -18,6 +18,7 @@ export function VolumeTabs({
     <li key={id ?? 'all'} className="shrink-0">
       <Link
         href={hrefOf(id)}
+        prefetch={true}
         aria-current={current === id ? 'page' : undefined}
         className={clsx(
           'inline-block text-sm px-3 py-1.5 rounded-full border transition-colors',

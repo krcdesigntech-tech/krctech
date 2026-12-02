@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { revalidateTag } from 'next/cache'
 import { requireAdmin } from '@/lib/law/auth'
+import { isValidCronRequest } from '@/lib/security'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { syncFacilities, syncGuidelines } from '@/lib/guidelines/sync'
 
@@ -17,10 +18,7 @@ export const maxDuration = 300
  *   (동작은 고정된 원본을 다시 받는 것뿐이라 남용돼도 자료가 바뀌지는 않는다)
  */
 async function authorized(request: Request): Promise<boolean> {
-  const secret = process.env.CRON_SECRET
-  const auth = request.headers.get('authorization')
-  if (secret && auth === `Bearer ${secret}`) return true
-  if (!secret && request.headers.get('x-vercel-cron')) return true
+  if (isValidCronRequest(request)) return true
   return !!(await requireAdmin())
 }
 

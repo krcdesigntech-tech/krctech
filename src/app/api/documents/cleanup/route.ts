@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/supabase/auth'
+import { isValidCronRequest } from '@/lib/security'
 import { deleteR2Object } from '@/lib/r2/client'
 import { purgeExpiredHistory } from '@/lib/ask/history'
 
@@ -22,14 +23,8 @@ const STUCK_MS = 24 * 60 * 60 * 1000
  * 같은 실행에서 보관 기간(30일)이 지난 AI 질문 기록도 지운다(src/lib/ask/history.ts).
  */
 export async function GET(request: NextRequest) {
-  // Vercel Cron 호출: CRON_SECRET 이 설정돼 있으면 Authorization 헤더로 확인하고,
-  // 없으면 기존 refresh-all 과 같이 x-vercel-cron 헤더로 판별한다.
-  // (이 작업은 이미 만료된 개인 문서만 지우므로 잘못 호출돼도 피해가 없다.)
-  const secret = process.env.CRON_SECRET
-  const isCron = secret
-    ? request.headers.get('authorization') === `Bearer ${secret}`
-    : request.headers.get('x-vercel-cron') !== null
-  if (!isCron) {
+  // Vercel Cron 호출: CRON_SECRET Bearer 토큰으로만 허용한다(관리자 수동 호출도 허용).
+  if (!isValidCronRequest(request)) {
     const supabase = await createClient()
     const {
       data: { user },

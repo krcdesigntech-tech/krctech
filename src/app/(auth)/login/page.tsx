@@ -31,7 +31,8 @@ function GoogleIcon() {
 
 export default function LoginPage() {
   const searchParams = useSearchParams()
-  const redirectTo = searchParams.get('redirectTo') || '/dashboard'
+  const rawRedirect = searchParams.get('redirectTo') || '/dashboard'
+  const redirectTo = /^\/(?!\/)[^\s\\]*$/.test(rawRedirect) ? rawRedirect : '/dashboard'
   const hasError = searchParams.get('error') === 'auth_callback_failed'
 
   const [loading, setLoading] = useState(false)

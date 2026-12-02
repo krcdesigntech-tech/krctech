@@ -2,21 +2,23 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { Search, Table2 } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
-import { listTables, listVolumes } from '@/lib/guidelines/queries'
+import { getCachedTables, getCachedVolumes } from '@/lib/guidelines/cached'
 import { VolumeTabs } from '@/components/guidelines/VolumeTabs'
 import { SetupNotice } from '@/components/guidelines/SetupNotice'
 
 export default async function TablesPage({ searchParams }: { searchParams?: { vol?: string; q?: string } }) {
   const vol = Number(searchParams?.vol) || null
   const q = (searchParams?.q ?? '').trim()
-  const db = await createClient()
-  let volumes, tables
+  let volumes, allTables
   try {
-    ;[volumes, tables] = await Promise.all([listVolumes(db), listTables(db, { volumeId: vol ?? undefined, q })])
+    ;[volumes, allTables] = await Promise.all([getCachedVolumes(), getCachedTables(vol)])
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }
+  const needle = q.toLowerCase()
+  const tables = needle
+    ? allTables.filter((t) => `${t.table.caption} ${t.title} ${t.num}`.toLowerCase().includes(needle))
+    : allTables
   const qs = (v: number | null) => `/guidelines/tables?${new URLSearchParams({ ...(v ? { vol: String(v) } : {}), ...(q ? { q } : {}) })}`
 
   return (

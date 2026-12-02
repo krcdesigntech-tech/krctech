@@ -3,8 +3,8 @@ export const dynamic = 'force-dynamic'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { clsx } from 'clsx'
-import { createClient } from '@/lib/supabase/server'
-import { getToc, listVolumes, VOLUME_BLURB } from '@/lib/guidelines/queries'
+import { VOLUME_BLURB } from '@/lib/guidelines/queries'
+import { getCachedToc, getCachedVolumes } from '@/lib/guidelines/cached'
 import { VolumeTabs } from '@/components/guidelines/VolumeTabs'
 import { GuidelineSearchForm } from '@/components/guidelines/GuidelineSearchForm'
 import { SetupNotice } from '@/components/guidelines/SetupNotice'
@@ -12,10 +12,9 @@ import { SetupNotice } from '@/components/guidelines/SetupNotice'
 export default async function VolumeTocPage({ params }: { params: { vol: string } }) {
   const id = Number(params.vol)
   if (!Number.isInteger(id) || id < 1) notFound()
-  const db = await createClient()
   let volumes, toc
   try {
-    ;[volumes, toc] = await Promise.all([listVolumes(db), getToc(db, id)])
+    ;[volumes, toc] = await Promise.all([getCachedVolumes(), getCachedToc(id)])
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }

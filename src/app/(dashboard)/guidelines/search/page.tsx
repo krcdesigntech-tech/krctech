@@ -7,10 +7,9 @@ import {
   findByNumber,
   findFacilitiesByName,
   findTerm,
-  listFacilityTypes,
-  listVolumes,
   searchSections,
 } from '@/lib/guidelines/queries'
+import { getCachedFacilityTypes, getCachedVolumes } from '@/lib/guidelines/cached'
 import { escapeHtml } from '@/lib/guidelines/eq'
 import { GuidelineSearchForm } from '@/components/guidelines/GuidelineSearchForm'
 import { VolumeTabs } from '@/components/guidelines/VolumeTabs'
@@ -30,7 +29,7 @@ export default async function GuidelineSearchPage({ searchParams }: { searchPara
 
   let volumes
   try {
-    volumes = await listVolumes(db)
+    volumes = await getCachedVolumes()
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }
@@ -41,7 +40,7 @@ export default async function GuidelineSearchPage({ searchParams }: { searchPara
         findByNumber(db, q),
         findTerm(db, q),
         findFacilitiesByName(db, q),
-        listFacilityTypes(db),
+        getCachedFacilityTypes(),
       ])
     : [{ hits: [], terms: [] }, [], null, [], []]
   const typeByKey = new Map(types.map((t) => [t.key, t]))

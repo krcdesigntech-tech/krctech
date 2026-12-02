@@ -3,23 +3,25 @@ export const dynamic = 'force-dynamic'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, BookOpen } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
-import { getFacility, getSectionsByIds, listFacilityTypes } from '@/lib/guidelines/queries'
+import {
+  getCachedFacility,
+  getCachedFacilityTypes,
+  getCachedSectionsByIds,
+} from '@/lib/guidelines/cached'
 import { FacilityDetail } from '@/components/guidelines/FacilityCard'
 import { SetupNotice } from '@/components/guidelines/SetupNotice'
 
 export default async function FacilityPage({ params }: { params: { code: string } }) {
   const code = decodeURIComponent(params.code)
-  const db = await createClient()
   let facility, types
   try {
-    ;[facility, types] = await Promise.all([getFacility(db, code), listFacilityTypes(db)])
+    ;[facility, types] = await Promise.all([getCachedFacility(code), getCachedFacilityTypes()])
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }
   if (!facility) notFound()
   const type = types.find((t) => t.key === facility.type_key) ?? null
-  const guide = await getSectionsByIds(db, type?.guide_section_ids ?? [])
+  const guide = await getCachedSectionsByIds((type?.guide_section_ids ?? []).join(','))
   const back = `/guidelines/facilities?${new URLSearchParams(
     Object.entries({ type: facility.type_key, sido: facility.sido ?? '', sgg: facility.sgg ?? '' }).filter(([, v]) => v)
   )}`

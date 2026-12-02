@@ -4,13 +4,12 @@ import Link from 'next/link'
 import { BookOpen, Download, Search } from 'lucide-react'
 import { clsx } from 'clsx'
 import { createClient } from '@/lib/supabase/server'
+import { facilityKindLabel, listFacilities } from '@/lib/guidelines/queries'
 import {
-  facilityKindLabel,
-  facilityRegions,
-  getSectionsByIds,
-  listFacilities,
-  listFacilityTypes,
-} from '@/lib/guidelines/queries'
+  getCachedFacilityRegionEntries,
+  getCachedFacilityTypes,
+  getCachedSectionsByIds,
+} from '@/lib/guidelines/cached'
 import { formatSpec } from '@/components/guidelines/FacilityCard'
 import { RegionSelect } from '@/components/guidelines/RegionSelect'
 import { SetupNotice } from '@/components/guidelines/SetupNotice'
@@ -25,14 +24,15 @@ export default async function FacilitiesPage({
   const db = await createClient()
   let types
   try {
-    types = await listFacilityTypes(db)
+    types = await getCachedFacilityTypes()
   } catch (e) {
     return <SetupNotice message={(e as Error).message} />
   }
   if (!types.length) return <SetupNotice message="시설정보가 아직 들어오지 않았습니다." />
 
   const type = types.find((t) => t.key === searchParams?.type) ?? types[0]
-  const regions = await facilityRegions(db, type.key)
+  const regionEntries = await getCachedFacilityRegionEntries(type.key)
+  const regions = new Map(regionEntries)
   const sido = searchParams?.sido && regions.has(searchParams.sido) ? searchParams.sido : ''
   const sgg = sido && searchParams?.sgg && regions.get(sido)!.includes(searchParams.sgg) ? searchParams.sgg : ''
   const q = (searchParams?.q ?? '').trim().slice(0, 50)
@@ -40,7 +40,7 @@ export default async function FacilitiesPage({
 
   const [{ rows, total }, guide] = await Promise.all([
     listFacilities(db, { type: type.key, sido, sgg, q, page, pageSize: PAGE_SIZE }),
-    getSectionsByIds(db, type.guide_section_ids),
+    getCachedSectionsByIds(type.guide_section_ids.join(',')),
   ])
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const params: Record<string, string> = { type: type.key, sido, sgg, q }

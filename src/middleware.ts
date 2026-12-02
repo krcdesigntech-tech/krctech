@@ -99,6 +99,8 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // /api/* 경로는 확장자(.png 등)가 붙어도 반드시 미들웨어(본인확인 관문)를 거친다.
+    '/api/:path*',
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2)$).*)',
   ],
 }

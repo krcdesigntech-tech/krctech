@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
     if (isMissingScopeSchema(error)) {
       return NextResponse.json({ documents: [], setupRequired: true })
     }
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: '문서 목록을 불러오지 못했습니다.' }, { status: 500 })
   }
 
   const documents = (data ?? []) as Document[]

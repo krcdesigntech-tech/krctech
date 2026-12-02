@@ -345,37 +345,56 @@ export function AskPanel({
               <Paperclip size={16} aria-hidden="true" />
               내 문서 올리기
             </button>
-            {loading ? (
-              <button
-                type="button"
-                onClick={stop}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-btn bg-gray-800 text-white text-sm font-medium hover:bg-gray-900 transition-colors"
-              >
-                <Square size={13} fill="currentColor" aria-hidden="true" />
-                멈추기
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!question.trim() || remaining === 0}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-btn bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:bg-primary-disabled disabled:text-muted disabled:cursor-not-allowed transition-colors"
-              >
-                질문하기
-                <ArrowUp size={16} aria-hidden="true" />
-              </button>
-            )}
+            <div className="flex items-center gap-2.5">
+              {remaining !== null ? (
+                <span
+                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums ${
+                    remaining === 0
+                      ? 'bg-status-error-light text-status-error-ink'
+                      : 'bg-surface-soft text-gray-700 border border-gray-200'
+                  }`}
+                  title={`오늘 AI 질문 사용 횟수 (${Math.max(0, askLimit - remaining)}/${askLimit})`}
+                  aria-live="polite"
+                >
+                  오늘 {Math.max(0, askLimit - remaining)}/{askLimit}
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-surface-soft text-gray-600 border border-gray-200">
+                  관리자 · 무제한
+                </span>
+              )}
+              {loading ? (
+                <button
+                  type="button"
+                  onClick={stop}
+                  className="inline-flex items-center gap-1.5 h-10 px-4 rounded-btn bg-gray-800 text-white text-sm font-medium hover:bg-gray-900 transition-colors"
+                >
+                  <Square size={13} fill="currentColor" aria-hidden="true" />
+                  멈추기
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!question.trim() || remaining === 0}
+                  className="inline-flex items-center gap-1.5 h-10 px-4 rounded-btn bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:bg-primary-disabled disabled:text-muted disabled:cursor-not-allowed transition-colors"
+                >
+                  질문하기
+                  <ArrowUp size={16} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
         </form>
 
-        {/* 오늘 남은 질문 횟수 (제한이 있는 계정만) */}
+        {/* 오늘 AI 질문 사용 횟수 (2/10 형식) */}
         {remaining !== null && (
           <p
-            className={`mt-2.5 text-[13px] ${remaining === 0 ? 'font-medium text-status-error-ink' : 'text-gray-600'}`}
+            className={`mt-2.5 text-[13px] tabular-nums ${remaining === 0 ? 'font-medium text-status-error-ink' : 'text-gray-600'}`}
             aria-live="polite"
           >
             {remaining === 0
-              ? `오늘 질문 ${askLimit}회를 모두 썼습니다. 내일 0시(한국 시간)부터 다시 질문할 수 있습니다.`
-              : `오늘 남은 질문 ${remaining} / ${askLimit}회`}
+              ? `오늘 AI 질문(${askLimit}/${askLimit})을 모두 사용했습니다. 내일 0시(한국 시간)에 초기화됩니다.`
+              : `오늘 AI 질문 사용 ${Math.max(0, askLimit - remaining)}/${askLimit}회 (남은 횟수 ${remaining}회 · 매일 0시 초기화)`}
           </p>
         )}
 
