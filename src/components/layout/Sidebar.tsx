@@ -11,7 +11,6 @@ import {
   ListChecks,
   LogOut,
   MessageSquareText,
-  NotebookPen,
   ShieldCheck,
   Scale,
   type LucideIcon,
@@ -56,23 +55,10 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
 
   return (
     <aside className="hidden md:flex fixed top-0 left-0 h-screen w-sidebar bg-white border-r border-gray-200 flex-col z-30">
-      {/* Org label + Logo */}
-      <div className="px-5 py-5 border-b border-gray-100">
-        <p className="text-[11px] font-medium text-gray-500 tracking-wide leading-tight mb-2">
-          한국농어촌공사 기후대응처
-        </p>
-        <div className="flex items-center gap-2.5">
-          {/* 화면 머리(Header)와 같은 노트 아이콘 */}
-          <span
-            className="h-9 w-9 shrink-0 rounded-lg bg-primary-light flex items-center justify-center"
-            aria-hidden="true"
-          >
-            <NotebookPen size={20} className="text-primary-700" />
-          </span>
-          <p className="text-[16px] font-bold text-gray-900 leading-snug tracking-tight">
-            기술박사의 농공노트
-          </p>
-        </div>
+      {/* 사이트 이름과 아이콘은 화면 머리(Header)에 있다. 여기에는 기관 이름만 둔다.
+          높이는 화면 머리와 맞춘다. */}
+      <div className="px-5 h-[61px] flex items-center border-b border-gray-200">
+        <p className="text-xs font-medium text-gray-600 tracking-wide leading-tight">한국농어촌공사 기후대응처</p>
       </div>
 
       {/* Navigation */}
