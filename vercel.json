@@ -10,6 +10,7 @@
     "src/app/api/documents/cleanup/route.ts": { "maxDuration": 60 },
     "src/app/api/guidelines/sync/route.ts": { "maxDuration": 300 },
     "src/app/api/guidelines/facilities/export/route.ts": { "maxDuration": 30 },
+    "src/app/api/auth/verify-employee/**/*.ts": { "maxDuration": 30 },
     "src/app/api/**/*.ts": { "maxDuration": 15 }
   },
   "crons": [

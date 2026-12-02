@@ -173,7 +173,7 @@ export async function POST(request: NextRequest) {
     const lawNameFilter = parsed.lawName
       ? await resolveCanonicalName(service, parsed.lawName)
       : null
-    const { data, error } = await service.rpc('match_law_chunks', {
+    const { data, error } = await createAdminClient().rpc('match_law_chunks', {
       query_embedding: queryEmbedding,
       match_count: 12,
       query_text: q,

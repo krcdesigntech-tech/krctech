@@ -1,5 +1,5 @@
 import type { MatchedChunk } from '@/types/database.types'
-import { createServiceClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 export async function retrieveChunks(
   queryEmbedding: number[],
@@ -8,7 +8,8 @@ export async function retrieveChunks(
   matchCount = 8,
   threshold = 0.3
 ): Promise<MatchedChunk[]> {
-  const supabase = await createServiceClient()
+  // 검색 함수는 service_role 만 실행할 수 있다(00028). userId 는 호출부가 검증한 로그인 사용자 id.
+  const supabase = createAdminClient()
 
   const { data, error } = await supabase.rpc('match_document_chunks', {
     query_embedding: queryEmbedding,

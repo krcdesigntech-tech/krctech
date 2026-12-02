@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isGoogleUser } from '@/lib/auth/google-user'
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
@@ -41,18 +42,52 @@ export async function middleware(request: NextRequest) {
 
   // Redirect authenticated users away from login page
   if (user && isAuthRoute) {
+    // (본인확인 전이면 다음 요청에서 /verify 로 다시 보내진다)
     return NextResponse.redirect(new URL('/projects', request.url))
   }
 
-  // Protect admin routes — require admin role
-  if (user && isAdminRoute) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single()
+  // ── 본인확인 관문 ───────────────────────────────────────────────────────
+  // 로그인한 계정은 본인확인(사번 + 회사 메일 코드)을 마쳐야 화면과 API 를 쓸 수 있다.
+  // 구글이 아닌 방법으로 만든 계정은 본인확인을 통과할 수 없으므로 여기서 계속 막힌다.
+  if (user && !isPublicRoute && !isCallbackRoute) {
+    const isVerifyPage = pathname === '/verify'
+    const isVerifyApi = pathname.startsWith('/api/auth/verify-employee')
 
-    if (!profile || profile.role !== 'admin') {
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role, access_status')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    // 상태를 읽지 못하면 통과시키지 않는다(닫힌 쪽으로 실패). 되돌려 보내면 무한 이동이 될 수 있어
+    // 그 자리에서 알린다.
+    if (profileError) {
+      return isApiRoute
+        ? NextResponse.json({ error: '계정 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, { status: 503 })
+        : new NextResponse('계정 상태를 확인하지 못했습니다. 잠시 후 새로고침해 주세요.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
+    }
+
+    const isAdmin = profile?.role === 'admin'
+    const verified = isAdmin || (profile?.access_status === 'verified' && isGoogleUser(user))
+
+    if (!verified && !isVerifyPage && !isVerifyApi) {
+      if (isApiRoute) {
+        return NextResponse.json(
+          { error: '본인확인이 필요합니다.', code: 'VERIFY_REQUIRED' },
+          { status: 403 }
+        )
+      }
+      return NextResponse.redirect(new URL('/verify', request.url))
+    }
+    if (verified && isVerifyPage) {
+      return NextResponse.redirect(new URL('/projects', request.url))
+    }
+
+    // 관리자 화면은 관리자만.
+    if (isAdminRoute && !isAdmin) {
       return NextResponse.redirect(new URL('/projects', request.url))
     }
   }
