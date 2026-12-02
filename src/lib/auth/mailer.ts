@@ -7,7 +7,7 @@
 import nodemailer from 'nodemailer'
 
 const DEFAULT_USER = 'krc.globaloffice2@gmail.com'
-const SENDER_NAME = 'KRC 조사설계 가이드'
+const SENDER_NAME = '기술박사의 농공노트'
 
 const user = () => (process.env.MAIL_USER || DEFAULT_USER).trim()
 const password = () => (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '')

@@ -1,89 +1,62 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
-import {
-  BookOpen,
-  ClipboardList,
-  FolderOpen,
-  LogOut,
-  MessageSquareText,
-  ShieldCheck,
-  type LucideIcon,
-} from 'lucide-react'
+import { usePathname } from 'next/navigation'
+import { BookOpen, GraduationCap, Menu, MessageSquareText, type LucideIcon } from 'lucide-react'
 import { clsx } from 'clsx'
-import { createClient } from '@/lib/supabase/client'
-
-interface Props {
-  role?: 'engineer' | 'manager' | 'admin'
-}
 
 // 메뉴 아이콘은 모두 같은 선 아이콘(lucide)으로 맞춘다.
 const NAV_ICON_SIZE = 22
 
-const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon }> = [
-  { href: '/projects', label: '내 사업', icon: ClipboardList },
-  { href: '/dashboard', label: 'AI 질문', icon: MessageSquareText },
-  { href: '/guidelines', label: '실무요령', icon: BookOpen },
-  { href: '/documents', label: '자료실', icon: FolderOpen },
+/**
+ * 모바일 하단 메뉴 — 자주 쓰는 세 가지와 '더보기'.
+ * 내 사업 · 자료실 · 관리 · 회원정보(로그아웃)는 더보기(/more) 화면에서 들어간다.
+ */
+const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; match: (p: string) => boolean }> = [
+  {
+    href: '/dashboard',
+    label: 'AI 질문',
+    icon: MessageSquareText,
+    // 주제별 가이드 상세(/legal/...)는 AI 질문에 속한다.
+    match: (p) => p === '/dashboard' || p.startsWith('/legal'),
+  },
+  { href: '/guidelines', label: '실무요령', icon: BookOpen, match: (p) => p.startsWith('/guidelines') },
+  { href: '/notes', label: '기술사노트', icon: GraduationCap, match: (p) => p.startsWith('/notes') },
+  {
+    href: '/more',
+    label: '더보기',
+    icon: Menu,
+    // 더보기 안에서 들어가는 화면들도 더보기로 표시한다.
+    match: (p) =>
+      p === '/more' || p.startsWith('/projects') || p.startsWith('/documents') || p.startsWith('/admin'),
+  },
 ]
 
-function isNavActive(href: string, pathname: string): boolean {
-  // 주제별 가이드 상세(/legal/...)는 AI 질문 메뉴에 속한다.
-  if (href === '/dashboard') {
-    return pathname === '/dashboard' || pathname.startsWith('/legal')
-  }
-  return pathname === href || pathname.startsWith(`${href}/`)
-}
-
-const itemClass = (active: boolean) =>
-  clsx(
-    'flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors',
-    active ? 'text-primary-700 font-semibold' : 'text-gray-600 hover:text-gray-900'
-  )
-
-export function MobileNav({ role = 'engineer' }: Props) {
+export function MobileNav() {
   const pathname = usePathname()
-  const router = useRouter()
-
-  async function handleSignOut() {
-    await createClient().auth.signOut()
-    router.push('/login')
-  }
 
   return (
     <nav
       aria-label="주 메뉴"
       className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 flex pb-[env(safe-area-inset-bottom)]"
     >
-      {NAV_ITEMS.map((item) => {
-        const isActive = isNavActive(item.href, pathname)
+      {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
+        const isActive = match(pathname)
         return (
           <Link
-            key={item.href}
-            href={item.href}
+            key={href}
+            href={href}
             aria-current={isActive ? 'page' : undefined}
-            className={itemClass(isActive)}
+            className={clsx(
+              'flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors',
+              isActive ? 'text-primary-700 font-semibold' : 'text-gray-600 hover:text-gray-900'
+            )}
           >
-            <item.icon size={NAV_ICON_SIZE} aria-hidden="true" />
-            {item.label}
+            <Icon size={NAV_ICON_SIZE} aria-hidden="true" />
+            {label}
           </Link>
         )
       })}
-      {role === 'admin' && (
-        <Link
-          href="/admin"
-          aria-current={pathname.startsWith('/admin') ? 'page' : undefined}
-          className={itemClass(pathname.startsWith('/admin'))}
-        >
-          <ShieldCheck size={NAV_ICON_SIZE} aria-hidden="true" />
-          관리
-        </Link>
-      )}
-      <button type="button" onClick={handleSignOut} className={itemClass(false)}>
-        <LogOut size={NAV_ICON_SIZE} aria-hidden="true" />
-        로그아웃
-      </button>
     </nav>
   )
 }

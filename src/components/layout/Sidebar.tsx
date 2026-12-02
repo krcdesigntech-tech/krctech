@@ -7,6 +7,7 @@ import {
   BookOpen,
   ClipboardList,
   FolderOpen,
+  GraduationCap,
   ListChecks,
   LogOut,
   MessageSquareText,
@@ -25,6 +26,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; adminOnl
   { href: '/projects', label: '내 사업', icon: ClipboardList, adminOnly: false },
   { href: '/dashboard', label: 'AI 질문', icon: MessageSquareText, adminOnly: false },
   { href: '/guidelines', label: '실무요령', icon: BookOpen, adminOnly: false },
+  { href: '/notes', label: '기술사노트', icon: GraduationCap, adminOnly: false },
   { href: '/documents', label: '자료실', icon: FolderOpen, adminOnly: false },
 ]
 
@@ -68,7 +70,7 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
             priority
           />
           <p className="font-serif text-[15px] font-semibold text-gray-900 leading-snug">
-            KRC 조사설계 법령 및 인허가 검토 가이드
+            기술박사의 농공노트
           </p>
         </div>
       </div>

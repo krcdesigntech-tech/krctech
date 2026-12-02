@@ -196,3 +196,102 @@ body {
 .eq-under { border-bottom: 1px solid currentColor; }
 .eq-big { font-size: 1.25em; }
 .eq sub, .eq sup { line-height: 1; }
+
+
+/* ── 기술사노트 본문 ──────────────────────────────────────────────────────
+   원본 강의노트의 구조(소제목 · 점 목록 · 표 · 수식 · 그림)를 화면에 맞게 다시 입힌다.
+   본문은 가져올 때 허용한 태그·클래스만 남긴 것이다(src/lib/notes/parse.ts). */
+.note-body {
+  font-size: 1rem;
+  line-height: 1.8;
+  color: #252523;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.note-body > *:first-child { margin-top: 0; }
+.note-body > *:last-child { margin-bottom: 0; }
+.note-body h3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #141413;
+  margin: 1.75rem 0 0.625rem;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid #e6dfd8;
+}
+.note-body h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #141413;
+  margin: 1.125rem 0 0.375rem;
+}
+.note-body p, .note-body .lead, .note-body .pref { margin: 0.5rem 0; }
+.note-body .lead { font-weight: 600; color: #141413; }
+.note-body b { font-weight: 700; color: #141413; }
+.note-body ul, .note-body ol { margin: 0.375rem 0 0.75rem; padding-left: 1.375rem; }
+.note-body ol { list-style: decimal; }
+.note-body ul { list-style: disc; }
+.note-body ul.dot { list-style: none; padding-left: 1.125rem; }
+.note-body ul.dot > li { position: relative; }
+.note-body ul.dot > li::before {
+  content: "";
+  position: absolute;
+  left: -0.875rem;
+  top: 0.75em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #cc785c;
+}
+.note-body li { margin: 0.25rem 0; }
+.note-body li > ul, .note-body li > ol { margin: 0.25rem 0 0.25rem; }
+.note-body sub, .note-body sup { font-size: 0.75em; line-height: 0; }
+.note-body .overline { text-decoration: overline; }
+
+/* 수식 */
+.note-body .eq {
+  text-align: center;
+  font-family: 'Times New Roman', 'Noto Serif KR', serif;
+  font-size: 1.125rem;
+  margin: 0.875rem 0 0.5rem;
+  padding: 0.625rem 0.75rem;
+  background: #f5f0e8;
+  border-radius: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.note-body .frac {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  text-align: center;
+  margin: 0 0.25em;
+  line-height: 1.3;
+}
+.note-body .frac > span:first-child { border-bottom: 1px solid #141413; padding: 0 0.25em; }
+.note-body .eqw { font-size: 0.9375rem; color: #3d3d3a; margin: 0 0 0.875rem 0.5rem; }
+
+/* 표 — 좁은 화면에서는 표만 옆으로 민다 */
+.note-body .tbl { margin: 0.875rem 0 1.125rem; overflow-x: auto; }
+.note-body table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; line-height: 1.6; }
+.note-body th, .note-body td {
+  border: 1px solid #d7cec0;
+  padding: 0.5rem 0.625rem;
+  text-align: left;
+  vertical-align: top;
+}
+.note-body th { background: #f5f0e8; font-weight: 700; color: #141413; white-space: nowrap; }
+
+/* 그림 */
+.note-body .fig { margin: 1rem auto 1.25rem; text-align: center; }
+.note-body .figbody {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.5rem;
+  border: 1px solid #e6dfd8;
+  border-radius: 8px;
+  background: #fff;
+}
+.note-body .figbody img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.note-body .fcap { margin-top: 0.5rem; font-size: 0.875rem; font-weight: 600; color: #3d3d3a; line-height: 1.6; }
+.note-body .src, .note-body .fsrc { font-size: 0.8125rem; color: #6c6a64; margin: 0.25rem 0 0.75rem; word-break: break-all; }

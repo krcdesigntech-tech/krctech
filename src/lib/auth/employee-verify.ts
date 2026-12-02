@@ -142,9 +142,9 @@ export function maskedCompanyEmail(): string {
 }
 
 export function codeMailMessage(code: string): { subject: string; text: string; html: string } {
-  const subject = `[KRC 조사설계 가이드] 본인확인 코드 ${code}`
+  const subject = `[기술박사의 농공노트] 본인확인 코드 ${code}`
   const text = [
-    'KRC 조사설계 법령 및 인허가 검토 가이드 본인확인 코드입니다.',
+    '기술박사의 농공노트 본인확인 코드입니다.',
     '',
     `코드: ${code}`,
     '',
@@ -152,7 +152,7 @@ export function codeMailMessage(code: string): { subject: string; text: string; 
     '본인이 요청하지 않았다면 이 메일을 무시해 주세요. 코드를 다른 사람에게 알려 주지 마세요.',
   ].join('\n')
   const html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.7;color:#252523">
-<p>KRC 조사설계 법령 및 인허가 검토 가이드 본인확인 코드입니다.</p>
+<p>기술박사의 농공노트 본인확인 코드입니다.</p>
 <p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:16px 0">${code}</p>
 <p>${CODE_TTL_MINUTES}분 안에 본인확인 화면에 입력해 주세요.</p>
 <p style="color:#6c6a64">본인이 요청하지 않았다면 이 메일을 무시해 주세요. 코드를 다른 사람에게 알려 주지 마세요.</p>

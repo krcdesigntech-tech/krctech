@@ -24,7 +24,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             priority
           />
           <p className="text-[11px] font-medium text-white/70 tracking-wide mb-1">한국농어촌공사 기후대응처</p>
-          <h1 className="text-2xl font-bold text-white">KRC 조사설계 법령 및 인허가 검토 가이드</h1>
+          <h1 className="text-2xl font-bold text-white">기술박사의 농공노트</h1>
         </div>
         {children}
       </div>

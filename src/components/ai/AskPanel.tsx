@@ -18,6 +18,7 @@ import {
   BookOpen,
   Building2,
   Waves,
+  GraduationCap,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Spinner } from '@/components/ui/Spinner'
@@ -64,7 +65,16 @@ interface FacilitySource {
   snippet: string
 }
 
-type Source = LawSource | DocSource | GuidelineSource | FacilitySource
+interface NoteSource {
+  kind: 'note'
+  book_id: string
+  book_title: string
+  anchor: string
+  title: string
+  snippet: string
+}
+
+type Source = LawSource | DocSource | GuidelineSource | FacilitySource | NoteSource
 
 export interface RecentQuestion {
   id: string
@@ -229,6 +239,7 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
   const personalSources = sources.filter((s): s is DocSource => s.kind === 'personal')
   const guideSources = sources.filter((s): s is GuidelineSource => s.kind === 'guideline')
   const facilitySources = sources.filter((s): s is FacilitySource => s.kind === 'facility')
+  const noteSources = sources.filter((s): s is NoteSource => s.kind === 'note')
   const showResult = !!asked
 
   return (
@@ -305,6 +316,11 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
           <Link href="/guidelines" className="rounded-full">
             <Badge variant="info">
               <BookOpen size={12} aria-hidden="true" /> 실무요령·시설정보
+            </Badge>
+          </Link>
+          <Link href="/notes" className="rounded-full">
+            <Badge variant="success">
+              <GraduationCap size={12} aria-hidden="true" /> 기술사노트
             </Badge>
           </Link>
           <Link href="/documents?tab=shared" className="rounded-full">
@@ -457,6 +473,17 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
                           </Badge>
                         }
                         title={`${s.name} ${s.type_key} · ${s.region}`}
+                        snippet={s.snippet}
+                      />
+                    ))}
+                  </SourceGroup>
+                  <SourceGroup title="기술사노트" count={noteSources.length}>
+                    {noteSources.map((s, i) => (
+                      <SourceItem
+                        key={`note-${i}`}
+                        href={`/notes/${s.book_id}/${encodeURIComponent(s.anchor)}`}
+                        badge={<Badge variant="success">기술사노트</Badge>}
+                        title={`${s.book_title} · ${s.title}`}
                         snippet={s.snippet}
                       />
                     ))}

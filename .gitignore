@@ -46,3 +46,6 @@ supabase/.temp/
 2026.*참고서*.pdf
 2026.*참고서*.hwpx
 .env*
+
+# 기술사 강의노트 원본(HTML·PDF, 100MB 이상) — 내용은 DB, 그림은 Storage 에 있다. scripts/import-exam-notes.mjs 로 넣는다.
+기술사 학습노트/
