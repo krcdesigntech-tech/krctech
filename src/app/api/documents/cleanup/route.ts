@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/supabase/auth'
 import { deleteR2Object } from '@/lib/r2/client'
+import { purgeExpiredHistory } from '@/lib/ask/history'
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
@@ -18,6 +19,7 @@ const STUCK_MS = 24 * 60 * 60 * 1000
  * 검색 함수와 목록 조회가 expires_at 을 직접 확인하므로, 이 작업이 늦어져도 만료 문서는 쓰이지 않는다.
  *
  * 공용 자료는 건드리지 않는다.
+ * 같은 실행에서 보관 기간(30일)이 지난 AI 질문 기록도 지운다(src/lib/ask/history.ts).
  */
 export async function GET(request: NextRequest) {
   // Vercel Cron 호출: CRON_SECRET 이 설정돼 있으면 Authorization 헤더로 확인하고,
@@ -83,5 +85,13 @@ export async function GET(request: NextRequest) {
     else deleted++
   }
 
-  return NextResponse.json({ deleted, failed, checked: targets.size })
+  // AI 질문 기록도 보관 기간(30일)이 지난 것을 함께 지운다. 실패해도 문서 정리 결과는 돌려준다.
+  let historyDeleted: number | null = null
+  try {
+    historyDeleted = await purgeExpiredHistory()
+  } catch {
+    historyDeleted = null
+  }
+
+  return NextResponse.json({ deleted, failed, checked: targets.size, historyDeleted })
 }

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardList,
   FolderOpen,
+  History,
   ListChecks,
   Scale,
   ShieldCheck,
@@ -28,6 +29,7 @@ interface Item {
 const WORK: Item[] = [
   { href: '/projects', label: '내 사업', desc: '사업 조건으로 인허가 체크리스트 만들기', icon: ClipboardList },
   { href: '/documents', label: '자료실', desc: '공용 자료 · 내 문서 · 법령', icon: FolderOpen },
+  { href: '/history', label: '질문 기록', desc: 'AI 질문과 답변 다시 보기 (30일 보관)', icon: History },
 ]
 
 const ADMIN: Item[] = [

@@ -285,7 +285,9 @@ export async function POST(request: NextRequest) {
   // qa_logs 기록 (자가학습 신호). 실패해도 응답에는 영향 없음.
   async function logQa(answer: string, status: 'success' | 'error' | 'empty', errorCode?: string) {
     try {
-      const { data: row } = await service
+      // 관리 클라이언트로 기록한다. 쿠키가 실린 클라이언트는 로그인 사용자 권한이라
+      // qa_logs 에 쓸 수 없어, 지금까지 기록이 한 건도 남지 않았다.
+      const { data: row } = await createAdminClient()
         .from('qa_logs')
         .insert({
           user_id: user!.id,

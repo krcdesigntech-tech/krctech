@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -89,6 +89,8 @@ interface Props {
   /** 준비 완료된 내 문서 수 (만료 전) */
   myCount: number
   recent: RecentQuestion[]
+  /** 기록 화면에서 넘어온 경우: 저장된 답변을 바로 연다 */
+  initialHistoryId?: string
   /** 체크리스트 항목에서 넘어온 질문 */
   initialQuestion?: string
 }
@@ -130,7 +132,7 @@ const EXAMPLE_GROUPS: Array<{ key: string; label: string; desc: string; icon: ty
 
 const MAX_QUESTION = 2000
 
-export function AskPanel({ userName, sharedCount, myCount, recent, initialQuestion = '' }: Props) {
+export function AskPanel({ userName, sharedCount, myCount, recent, initialQuestion = '', initialHistoryId }: Props) {
   const [question, setQuestion] = useState(initialQuestion)
   const [asked, setAsked] = useState('')
   const [answer, setAnswer] = useState('')
@@ -141,8 +143,42 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
   const [feedback, setFeedback] = useState<Rating | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [myDocs, setMyDocs] = useState(myCount)
+  /** 저장된 기록을 보고 있을 때 그 기록의 시각. 새로 질문하면 null. */
+  const [viewingAt, setViewingAt] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const answerRef = useRef<HTMLDivElement | null>(null)
+
+  /** 저장된 질문·답변·근거를 다시 연다(새로 답변을 만들지 않는다). */
+  async function viewHistory(id: string) {
+    if (loading) return
+    setError(null)
+    try {
+      const res = await fetch(`/api/ask/history/${id}`)
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || !body.item) throw new Error(body.error || '기록을 불러오지 못했습니다.')
+      const item = body.item as { question: string; answer: string | null; sources: Source[]; created_at: string }
+      setQuestion(item.question)
+      setAsked(item.question)
+      setAnswer(item.answer ?? '')
+      setSources((item.sources ?? []).map((s) => ({ ...s, kind: s.kind ?? 'law' }) as Source))
+      setQaLogId(id)
+      setFeedback(null)
+      setViewingAt(item.created_at)
+    } catch (e) {
+      setAsked((prev) => prev || '저장된 기록')
+      setAnswer('')
+      setSources([])
+      setViewingAt(null)
+      setError((e as Error).message)
+    }
+    requestAnimationFrame(() => answerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
+  useEffect(() => {
+    if (initialHistoryId) viewHistory(initialHistoryId)
+    // 처음 한 번만. viewHistory 는 상태 설정 함수만 쓴다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialHistoryId])
 
   async function sendFeedback(rating: Rating) {
     if (!qaLogId || feedback) return
@@ -167,6 +203,7 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
     if (!query || loading) return
 
     setLoading(true)
+    setViewingAt(null)
     setError(null)
     setAsked(query)
     setAnswer('')
@@ -381,6 +418,17 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
             </div>
 
             <div className="px-5 sm:px-7 py-6" aria-live="polite" aria-busy={loading}>
+              {viewingAt && !loading && (
+                <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 rounded-btn bg-gray-100 text-[13px] text-gray-700">
+                  <span>
+                    {new Date(viewingAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                    에 받은 답변입니다.
+                  </span>
+                  <button type="button" onClick={() => ask(asked)} className="font-semibold text-primary-700 hover:underline">
+                    지금 다시 질문하기
+                  </button>
+                </p>
+              )}
               {error ? (
                 <div role="alert" className="flex items-start gap-2 text-status-error-ink">
                   <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -524,19 +572,19 @@ export function AskPanel({ userName, sharedCount, myCount, recent, initialQuesti
         <section aria-labelledby="recent-heading">
           <h2 id="recent-heading" className="flex items-center gap-2 text-base font-bold text-gray-900">
             <History size={17} className="text-gray-500" aria-hidden="true" />
-            내 최근 질문
+            내 질문 기록
+            <Link href="/history" className="ml-auto text-sm font-medium text-primary-700 hover:underline">
+              전체 보기
+            </Link>
           </h2>
+          <p className="mt-1 text-[13px] text-gray-600">질문과 답변은 30일 동안 보관됩니다. 누르면 받은 답변을 다시 엽니다.</p>
           <ul className="mt-3 rounded-card border border-gray-200 bg-white divide-y divide-gray-200">
             {recent.map((r) => (
               <li key={r.id}>
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => {
-                    setQuestion(r.question)
-                    ask(r.question)
-                    window.scrollTo({ top: 0, behavior: 'smooth' })
-                  }}
+                  onClick={() => viewHistory(r.id)}
                   className="w-full flex items-center justify-between gap-4 px-5 py-3.5 text-left hover:bg-gray-100 disabled:opacity-60 transition-colors first:rounded-t-card last:rounded-b-card"
                 >
                   <span className="text-[15px] text-gray-900 line-clamp-1">{r.question}</span>

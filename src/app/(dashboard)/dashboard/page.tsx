@@ -7,6 +7,7 @@ import { getCurrentUser, getCurrentProfile } from '@/lib/supabase/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
+import { historyCutoff } from '@/lib/ask/history'
 import { AskPanel, type RecentQuestion } from '@/components/ai/AskPanel'
 import type { LegalCategory } from '@/types/law.types'
 
@@ -53,7 +54,7 @@ function dedupeRecent(rows: RecentQuestion[], limit: number): RecentQuestion[] {
  * 첫 화면 = AI 질문.
  * 질문 창 → 답변·근거 → 내 최근 질문 → 주제별 가이드 순서로 한 화면에 둔다.
  */
-export default async function AskHomePage({ searchParams }: { searchParams?: { q?: string } }) {
+export default async function AskHomePage({ searchParams }: { searchParams?: { q?: string; h?: string } }) {
   const [user, profile] = await Promise.all([getCurrentUser(), getCurrentProfile()])
   if (!user) redirect('/login')
 
@@ -74,6 +75,8 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
       .from('qa_logs')
       .select('id, question, created_at')
       .eq('user_id', user.id)
+      .in('status', ['success', 'empty'])
+      .gt('created_at', historyCutoff()) // 기록은 30일 동안만 보인다
       .order('created_at', { ascending: false })
       .limit(20),
     db.from('legal_topics').select('id, category, title, ord').order('ord', { ascending: true }),
@@ -93,12 +96,13 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
       <Header title="AI 질문" rightLabel="한국농어촌공사 기후대응처" subtitle="기술박사의 농공노트" />
       <div className="max-w-[880px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
         <AskPanel
-          key={searchParams?.q ?? ''}
+          key={`${searchParams?.q ?? ''}|${searchParams?.h ?? ''}`}
           userName={userName}
           sharedCount={shared.count ?? 0}
           myCount={mine.count ?? 0}
           recent={recent}
           initialQuestion={searchParams?.q ?? ''}
+          initialHistoryId={searchParams?.h}
         />
 
         {/* 주제별 가이드 — 질문이 떠오르지 않을 때 훑어보는 목록 */}

@@ -7,6 +7,7 @@ import {
   BookOpen,
   ClipboardList,
   FolderOpen,
+  History,
   GraduationCap,
   ListChecks,
   LogOut,
@@ -28,6 +29,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; adminOnl
   { href: '/notes', label: '기술사노트', icon: GraduationCap, adminOnly: false },
   { href: '/projects', label: '내 사업', icon: ClipboardList, adminOnly: false },
   { href: '/documents', label: '자료실', icon: FolderOpen, adminOnly: false },
+  { href: '/history', label: '질문 기록', icon: History, adminOnly: false },
 ]
 
 interface SidebarProps {

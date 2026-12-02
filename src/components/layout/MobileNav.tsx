@@ -28,7 +28,11 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; match: (
     icon: Menu,
     // 더보기 안에서 들어가는 화면들도 더보기로 표시한다.
     match: (p) =>
-      p === '/more' || p.startsWith('/projects') || p.startsWith('/documents') || p.startsWith('/admin'),
+      p === '/more' ||
+      p.startsWith('/projects') ||
+      p.startsWith('/documents') ||
+      p.startsWith('/history') ||
+      p.startsWith('/admin'),
   },
 ]
 
