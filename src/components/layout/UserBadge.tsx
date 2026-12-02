@@ -26,10 +26,10 @@ export function UserBadge() {
   return (
     <Link
       href="/more"
-      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-gray-300 bg-white text-xs font-medium text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors shrink-0"
+      className="inline-flex items-center gap-1.5 h-7 px-2 min-[400px]:px-2.5 rounded-full border border-gray-300 bg-white text-xs font-medium text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors shrink-0"
       aria-label={`사번 ${user.employeeNumber} · 회원정보 보기`}
     >
-      <IdCard size={14} aria-hidden="true" />
+      <IdCard size={14} aria-hidden="true" className="hidden min-[400px]:block" />
       <span className="tracking-wide tabular-nums">{user.employeeNumber}</span>
     </Link>
   )

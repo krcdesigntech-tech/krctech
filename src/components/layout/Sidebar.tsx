@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import {
   BookOpen,
@@ -12,6 +11,7 @@ import {
   ListChecks,
   LogOut,
   MessageSquareText,
+  NotebookPen,
   ShieldCheck,
   Scale,
   type LucideIcon,
@@ -62,16 +62,14 @@ export function Sidebar({ role = 'engineer' }: SidebarProps) {
           한국농어촌공사 기후대응처
         </p>
         <div className="flex items-center gap-2.5">
-          <Image
-            src="/icons/brand-mark.png"
-            alt=""
+          {/* 화면 머리(Header)와 같은 노트 아이콘 */}
+          <span
+            className="h-9 w-9 shrink-0 rounded-lg bg-primary-light flex items-center justify-center"
             aria-hidden="true"
-            width={36}
-            height={36}
-            className="h-9 w-9 shrink-0 rounded-lg object-cover shadow-sm"
-            priority
-          />
-          <p className="font-serif text-[15px] font-semibold text-gray-900 leading-snug">
+          >
+            <NotebookPen size={20} className="text-primary-700" />
+          </span>
+          <p className="text-[16px] font-bold text-gray-900 leading-snug tracking-tight">
             기술박사의 농공노트
           </p>
         </div>
