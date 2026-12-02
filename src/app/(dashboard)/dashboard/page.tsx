@@ -3,11 +3,12 @@ export const dynamic = 'force-dynamic'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowRight, BookOpen } from 'lucide-react'
-import { getCurrentUser } from '@/lib/supabase/auth'
+import { getCurrentUser, getUserRole } from '@/lib/supabase/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
 import { AskPanel } from '@/components/ai/AskPanel'
+import { DAILY_ASK_LIMIT, getAskUsed, remainingAsks } from '@/lib/ask/quota'
 import type { LegalCategory } from '@/types/law.types'
 
 const CATEGORY_ORDER: LegalCategory[] = [
@@ -59,6 +60,10 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
     db.from('legal_topics').select('id, category, title, ord').order('ord', { ascending: true }),
   ])
 
+  // 오늘 남은 질문 횟수. 관리자는 제한이 없다(null).
+  const askRemaining =
+    (await getUserRole(user.id)) === 'admin' ? null : remainingAsks(await getAskUsed(user.id).catch(() => 0))
+
   const topics = (topicsRes.data ?? []) as TopicRow[]
   const grouped = CATEGORY_ORDER.map((cat) => ({
     cat,
@@ -76,6 +81,8 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
           myCount={mine.count ?? 0}
           initialQuestion={searchParams?.q ?? ''}
           initialHistoryId={searchParams?.h}
+          askRemaining={askRemaining}
+          askLimit={DAILY_ASK_LIMIT}
         />
 
         {/* 주제별 가이드 — 질문이 떠오르지 않을 때 훑어보는 목록 */}

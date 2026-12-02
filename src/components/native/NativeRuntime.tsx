@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { isNativeApp, nativePlatform, nativePlugins, openExternal, shareDownload } from '@/lib/native/bridge'
+import { startAppLock } from '@/lib/native/app-lock'
 
 /**
  * 앱(iOS·Android) 안에서만 켜지는 동작. 웹 브라우저에서는 아무것도 하지 않는다.
@@ -10,6 +11,7 @@ import { isNativeApp, nativePlatform, nativePlugins, openExternal, shareDownload
  *   - 바깥 주소 링크는 시스템 브라우저로
  *   - 파일 내려받기 링크는 공유창으로
  *   - 안드로이드 뒤로가기 버튼: 앞 화면이 있으면 뒤로, 없으면 앱 종료
+ *   - 생체인증 잠금 (src/lib/native/app-lock.ts)
  */
 export function NativeRuntime() {
   useEffect(() => {
@@ -56,6 +58,8 @@ export function NativeRuntime() {
     }
     document.addEventListener('click', onClick)
 
+    const stopLock = startAppLock()
+
     let backListener: { remove: () => Promise<void> } | null = null
     const { App } = nativePlugins()
     if (platform === 'android' && App) {
@@ -69,6 +73,7 @@ export function NativeRuntime() {
 
     return () => {
       document.removeEventListener('click', onClick)
+      stopLock()
       void backListener?.remove()
     }
   }, [])

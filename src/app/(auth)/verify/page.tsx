@@ -6,6 +6,7 @@ import { IdCard, MailCheck, LogOut } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { createClient } from '@/lib/supabase/client'
+import { markUnlocked } from '@/lib/native/app-lock'
 import { DeleteAccountButton } from '@/components/layout/DeleteAccountButton'
 
 type Step = 'employee' | 'code'
@@ -75,6 +76,7 @@ export default function VerifyPage() {
       return
     }
     // 서버가 새 상태로 다시 판단하도록 전체를 새로 읽는다.
+    markUnlocked() // 방금 본인확인을 마쳤으니 앱 잠금 확인은 건너뛴다(앱이 아니면 영향 없음)
     window.location.assign('/dashboard')
   }
 

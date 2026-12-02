@@ -16,6 +16,7 @@ import {
   type InAppBrowser,
 } from '@/lib/in-app-browser'
 import { isNativeApp, signInWithGoogleNative } from '@/lib/native/bridge'
+import { markUnlocked } from '@/lib/native/app-lock'
 
 function GoogleIcon() {
   return (
@@ -52,7 +53,10 @@ export default function LoginPage() {
       // 앱: 시스템 브라우저로 로그인하고 앱으로 돌아와 세션을 받는다(src/lib/native/bridge.ts).
       try {
         await signInWithGoogleNative(supabase, {
-          onSuccess: () => window.location.assign(redirectTo.startsWith('/') ? redirectTo : '/dashboard'),
+          onSuccess: () => {
+            markUnlocked() // 방금 로그인했으니 앱 잠금 확인은 건너뛴다
+            window.location.assign(redirectTo.startsWith('/') ? redirectTo : '/dashboard')
+          },
           onError: (message) => {
             setNativeError(message)
             setLoading(false)

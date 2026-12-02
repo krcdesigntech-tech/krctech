@@ -84,6 +84,9 @@ interface Props {
   myCount: number
   /** 기록 화면에서 넘어온 경우: 저장된 답변을 바로 연다 */
   initialHistoryId?: string
+  /** 오늘 남은 질문 횟수. 제한이 없는 계정(관리자)은 null */
+  askRemaining: number | null
+  askLimit: number
   /** 체크리스트 항목에서 넘어온 질문 */
   initialQuestion?: string
 }
@@ -125,7 +128,14 @@ const EXAMPLE_GROUPS: Array<{ key: string; label: string; desc: string; icon: ty
 
 const MAX_QUESTION = 2000
 
-export function AskPanel({ sharedCount, myCount, initialQuestion = '', initialHistoryId }: Props) {
+export function AskPanel({
+  sharedCount,
+  myCount,
+  initialQuestion = '',
+  initialHistoryId,
+  askRemaining,
+  askLimit,
+}: Props) {
   const [question, setQuestion] = useState(initialQuestion)
   const [asked, setAsked] = useState('')
   const [answer, setAnswer] = useState('')
@@ -136,6 +146,7 @@ export function AskPanel({ sharedCount, myCount, initialQuestion = '', initialHi
   const [feedback, setFeedback] = useState<Rating | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [remaining, setRemaining] = useState<number | null>(askRemaining)
   const [myDocs, setMyDocs] = useState(myCount)
   /** 저장된 기록을 보고 있을 때 그 기록의 시각. 새로 질문하면 null. */
   const [viewingAt, setViewingAt] = useState<string | null>(null)
@@ -222,6 +233,7 @@ export function AskPanel({ sharedCount, myCount, initialQuestion = '', initialHi
 
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => ({}))
+        if (typeof j.remaining === 'number') setRemaining(j.remaining)
         throw new Error(j.error || `요청에 실패했습니다. (HTTP ${res.status})`)
       }
 
@@ -248,8 +260,13 @@ export function AskPanel({ sharedCount, myCount, initialQuestion = '', initialHi
                 ((ev.sources || []) as Source[]).map((s) => ({ ...s, kind: s.kind ?? 'law' }) as Source)
               )
             } else if (ev.type === 'chunk') setAnswer((prev) => prev + ev.content)
-            else if (ev.type === 'done') setQaLogId(ev.qaLogId ?? null)
-            else if (ev.type === 'error') setError(ev.message)
+            else if (ev.type === 'done') {
+              setQaLogId(ev.qaLogId ?? null)
+              if (typeof ev.remaining === 'number') setRemaining(ev.remaining)
+            } else if (ev.type === 'error') {
+              setError(ev.message)
+              if (typeof ev.remaining === 'number') setRemaining(ev.remaining)
+            }
           } catch {
             /* 잘린 조각은 무시 */
           }
@@ -340,7 +357,7 @@ export function AskPanel({ sharedCount, myCount, initialQuestion = '', initialHi
             ) : (
               <button
                 type="submit"
-                disabled={!question.trim()}
+                disabled={!question.trim() || remaining === 0}
                 className="inline-flex items-center gap-1.5 h-10 px-4 rounded-btn bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:bg-primary-disabled disabled:text-muted disabled:cursor-not-allowed transition-colors"
               >
                 질문하기
@@ -349,6 +366,18 @@ export function AskPanel({ sharedCount, myCount, initialQuestion = '', initialHi
             )}
           </div>
         </form>
+
+        {/* 오늘 남은 질문 횟수 (제한이 있는 계정만) */}
+        {remaining !== null && (
+          <p
+            className={`mt-2.5 text-[13px] ${remaining === 0 ? 'font-medium text-status-error-ink' : 'text-gray-600'}`}
+            aria-live="polite"
+          >
+            {remaining === 0
+              ? `오늘 질문 ${askLimit}회를 모두 썼습니다. 내일 0시(한국 시간)부터 다시 질문할 수 있습니다.`
+              : `오늘 남은 질문 ${remaining} / ${askLimit}회`}
+          </p>
+        )}
 
         {/* 검색 범위 */}
         <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-gray-600">

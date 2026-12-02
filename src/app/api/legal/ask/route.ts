@@ -15,6 +15,8 @@ import {
   type GuidelineMatch,
 } from '@/lib/guidelines/retrieval'
 import { searchExamNotes, type ExamNoteMatch } from '@/lib/notes/retrieval'
+import { getUserRole } from '@/lib/supabase/auth'
+import { DAILY_ASK_LIMIT, consumeAsk, refundAsk } from '@/lib/ask/quota'
 
 export const maxDuration = 60
 
@@ -139,6 +141,35 @@ export async function POST(request: NextRequest) {
   }
   const q = question.trim().slice(0, 2000)
 
+  // 하루 한도(계정당 10회, 한국 시간 0시 기준). 관리자는 제한하지 않는다.
+  // 한도 기능을 쓸 수 없는 상태(DB 미업데이트 등)면 질문은 막지 않는다.
+  let remaining: number | null = null
+  let counted = false
+  if ((await getUserRole(user.id)) !== 'admin') {
+    const quota = await consumeAsk(user.id)
+    if (!quota.ok && quota.reason === 'limit') {
+      return NextResponse.json(
+        {
+          error: `오늘 질문 ${DAILY_ASK_LIMIT}회를 모두 썼습니다. 내일 0시(한국 시간)부터 다시 질문할 수 있습니다.`,
+          code: 'ASK_LIMIT',
+          remaining: 0,
+        },
+        { status: 429 }
+      )
+    }
+    if (quota.ok) {
+      remaining = quota.remaining
+      counted = true
+    }
+  }
+  /** 답변을 만들지 못하고 끝날 때 쓴 횟수를 돌려준다(한 번만). */
+  const refund = async () => {
+    if (!counted) return
+    counted = false
+    await refundAsk(user.id)
+    if (remaining != null) remaining += 1
+  }
+
   const parsed = parseLegalQuery(q)
   const service = await createServiceClient()
   const mode = retrievalMode()
@@ -157,6 +188,7 @@ export async function POST(request: NextRequest) {
     try {
       matches = await searchLawChunks(admin, plan, LAW_MAX_SOURCES)
     } catch (e) {
+      await refund()
       return NextResponse.json(
         { error: `법령 검색 오류: ${(e as Error).message}` },
         { status: 500 }
@@ -170,6 +202,7 @@ export async function POST(request: NextRequest) {
     try {
       queryEmbedding = await embedQuery(q)
     } catch (e) {
+      await refund()
       return NextResponse.json(
         { error: `임베딩 오류: ${(e as Error).message}` },
         { status: 502 }
@@ -188,6 +221,7 @@ export async function POST(request: NextRequest) {
       article_filter: parsed.articleRef,
     })
     if (error) {
+      await refund()
       return NextResponse.json({ error: `법령 검색 오류: ${error.message}` }, { status: 500 })
     }
 
@@ -333,7 +367,7 @@ export async function POST(request: NextRequest) {
             '질문과 관련된 근거를 법령·실무요령·자료에서 찾지 못했습니다. 법령명이나 조문 번호, 설계 기준 용어, 문서에 나오는 용어를 넣어 다시 질문해 보세요.'
           send({ type: 'chunk', content: msg })
           const qaLogId = await logQa(msg, 'empty')
-          send({ type: 'done', qaLogId })
+          send({ type: 'done', qaLogId, remaining })
           return
         }
 
@@ -343,11 +377,12 @@ export async function POST(request: NextRequest) {
           send({ type: 'chunk', content: token })
         }
         const qaLogId = await logQa(fullAnswer, 'success')
-        send({ type: 'done', qaLogId })
+        send({ type: 'done', qaLogId, remaining })
       } catch (err) {
         const message = err instanceof Error ? err.message : '답변 생성 중 오류가 발생했습니다.'
         await logQa('', 'error', message.slice(0, 200))
-        send({ type: 'error', message })
+        await refund() // 답변을 만들지 못했으므로 횟수에서 뺀다
+        send({ type: 'error', message, remaining })
       } finally {
         controller.close()
       }

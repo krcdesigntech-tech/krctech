@@ -15,7 +15,10 @@ type Listener = { remove: () => Promise<void> }
 
 interface CapacitorPlugins {
   App?: {
-    addListener: (event: string, cb: (ev: { url?: string; canGoBack?: boolean }) => void) => Promise<Listener>
+    addListener: (
+      event: string,
+      cb: (ev: { url?: string; canGoBack?: boolean; isActive?: boolean }) => void
+    ) => Promise<Listener>
     exitApp: () => Promise<void>
   }
   Browser?: {
@@ -27,6 +30,19 @@ interface CapacitorPlugins {
   }
   Share?: {
     share: (opts: { title?: string; files?: string[]; dialogTitle?: string }) => Promise<unknown>
+  }
+  /** @aparajita/capacitor-biometric-auth */
+  BiometricAuthNative?: {
+    checkBiometry: () => Promise<{ isAvailable: boolean; deviceIsSecure?: boolean }>
+    internalAuthenticate: (opts: {
+      reason: string
+      cancelTitle?: string
+      allowDeviceCredential?: boolean
+      iosFallbackTitle?: string
+      androidTitle?: string
+      androidSubtitle?: string
+      androidConfirmationRequired?: boolean
+    }) => Promise<void>
   }
 }
 

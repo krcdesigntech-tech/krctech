@@ -18,6 +18,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
 import { SignOutButton } from '@/components/layout/SignOutButton'
+import { AppLockToggle } from '@/components/native/AppLockToggle'
 import { DeleteAccountButton } from '@/components/layout/DeleteAccountButton'
 
 interface Item {
@@ -100,6 +101,9 @@ export default async function MorePage() {
       <div className="max-w-[640px] mx-auto px-4 sm:px-6 py-6 space-y-7">
         <MenuList title="업무" items={WORK} />
         {isAdmin && <MenuList title="관리" items={ADMIN} />}
+
+        {/* 앱에서만 보인다 */}
+        <AppLockToggle />
 
         <section aria-label="회원정보">
           <h2 className="px-1 mb-2 text-sm font-bold text-gray-700">회원정보</h2>
