@@ -1,11 +1,13 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, List, MessageSquareText, Star } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Button } from '@/components/ui/Button'
-import { getNoteLecture, listNoteBooks } from '@/lib/notes/queries'
+import { getCurrentUser } from '@/lib/supabase/auth'
+import { ReadToggle } from '@/components/notes/ReadToggle'
+import { getNoteLecture, isNoteRead, listNoteBooks } from '@/lib/notes/queries'
 
 export default async function NoteLecturePage({
   params,
@@ -16,7 +18,14 @@ export default async function NoteLecturePage({
   const anchor = decodeURIComponent(rawAnchor)
   if (!/^[a-z0-9]{1,16}$/.test(bookId) || !/^[\w-]{1,40}$/.test(anchor)) notFound()
 
-  const [found, books] = await Promise.all([getNoteLecture(bookId, anchor), listNoteBooks()])
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
+
+  const [found, books, initialRead] = await Promise.all([
+    getNoteLecture(bookId, anchor),
+    listNoteBooks(),
+    isNoteRead(user.id, bookId, anchor).catch(() => false),
+  ])
   if (!found) notFound()
   const { lecture, prev, next, chapter } = found
   const book = books.find((b) => b.id === bookId)
@@ -61,7 +70,8 @@ export default async function NoteLecturePage({
           {/* 본문은 가져올 때 허용한 태그만 남긴 것이다(src/lib/notes/parse.ts 의 sanitizeNoteHtml). */}
           <div className="note-body px-5 sm:px-7 py-6" dangerouslySetInnerHTML={{ __html: lecture.html }} />
 
-          <div className="px-5 sm:px-7 py-4 border-t border-gray-200">
+          <div className="px-5 sm:px-7 py-4 border-t border-gray-200 flex flex-col sm:flex-row sm:items-start gap-2.5">
+            <ReadToggle key={anchor} bookId={bookId} anchor={anchor} initialRead={initialRead} />
             <Link href={askHref}>
               <Button variant="secondary" icon={<MessageSquareText size={16} />} className="w-full sm:w-auto">
                 이 내용을 AI에게 질문하기

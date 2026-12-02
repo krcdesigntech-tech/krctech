@@ -1,11 +1,21 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
-import { Search, Star, ChevronRight } from 'lucide-react'
+import { Search, Star } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
-import { getNoteOutline, listNoteBooks, searchNotes, type NoteBookRow, type NoteSearchHit } from '@/lib/notes/queries'
+import { redirect } from 'next/navigation'
+import { getCurrentUser } from '@/lib/supabase/auth'
+import { NoteOutline } from '@/components/notes/NoteOutline'
+import {
+  getNoteOutline,
+  listNoteBooks,
+  listReadAnchors,
+  searchNotes,
+  type NoteBookRow,
+  type NoteSearchHit,
+} from '@/lib/notes/queries'
 
 function Stars({ count }: { count: number }) {
   if (!count) return null
@@ -27,16 +37,18 @@ const href = (params: Record<string, string | undefined>) => {
 
 /**
  * 기술사노트 — 기술사 강의노트를 책 · 장 · 문제 단위로 본다.
- * 주소: /notes?book=nong&q=낱말&star=1
+ * 주소: /notes?book=nong&q=낱말
  */
 export default async function NotesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ book?: string; q?: string; star?: string }>
+  searchParams: Promise<{ book?: string; q?: string }>
 }) {
-  const { book: bookParam, q: rawQ, star } = await searchParams
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
+
+  const { book: bookParam, q: rawQ } = await searchParams
   const q = (rawQ ?? '').trim().slice(0, 80)
-  const starOnly = star === '1'
 
   let books: NoteBookRow[] = []
   let loadError: string | null = null
@@ -64,8 +76,16 @@ export default async function NotesPage({
 
   let hits: NoteSearchHit[] = []
   let outline: Awaited<ReturnType<typeof getNoteOutline>> | null = null
-  if (q) hits = await searchNotes(q, bookParam ? book.id : undefined)
-  else outline = await getNoteOutline(book.id)
+  let readAnchors: string[] = []
+  if (q) {
+    hits = await searchNotes(q, bookParam ? book.id : undefined)
+  } else {
+    // 읽음 표시를 못 읽어도 목차는 보여 준다.
+    ;[outline, readAnchors] = await Promise.all([
+      getNoteOutline(book.id),
+      listReadAnchors(user.id, book.id).catch(() => [] as string[]),
+    ])
+  }
 
   const bookTitle = new Map(books.map((b) => [b.id, b.short_title]))
 
@@ -164,63 +184,15 @@ export default async function NotesPage({
             )}
           </section>
         ) : (
-          // ── 목차 ───────────────────────────────────────────────────────
-          <section aria-label="목차" className="mt-6">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <h2 className="text-base font-bold text-gray-900">{book.title}</h2>
-              <Link
-                href={href({ book: book.id, star: starOnly ? undefined : '1' })}
-                aria-pressed={starOnly}
-                className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-sm font-medium transition-colors ${
-                  starOnly
-                    ? 'border-accent-amber-ink bg-accent-amber-light text-accent-amber-ink'
-                    : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
-                }`}
-              >
-                <Star size={14} fill={starOnly ? 'currentColor' : 'none'} aria-hidden="true" />
-                빈출만
-              </Link>
-            </div>
-            <div className="space-y-2.5">
-              {outline!.chapters.map((ch, i) => {
-                const items = outline!.lectures.filter(
-                  (l) => l.chapter_num === ch.num && (!starOnly || l.stars > 0)
-                )
-                if (!items.length) return null
-                return (
-                  <details
-                    key={ch.num}
-                    open={i === 0 || starOnly}
-                    className="group rounded-card border border-gray-200 bg-white"
-                  >
-                    <summary className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 cursor-pointer list-none">
-                      <span className="font-bold text-gray-900">{ch.title}</span>
-                      <span className="flex items-center gap-2 shrink-0 text-sm text-gray-600">
-                        {items.length}
-                        <ChevronRight size={16} className="transition-transform group-open:rotate-90" aria-hidden="true" />
-                      </span>
-                    </summary>
-                    <ul className="border-t border-gray-200 divide-y divide-gray-200">
-                      {items.map((l) => (
-                        <li key={l.anchor}>
-                          <Link
-                            href={`/notes/${book.id}/${encodeURIComponent(l.anchor)}`}
-                            className="flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-gray-100 transition-colors"
-                          >
-                            {l.label && (
-                              <span className="shrink-0 w-14 text-xs font-medium text-gray-600">{l.label}</span>
-                            )}
-                            <span className="flex-1 min-w-0 text-[15px] text-gray-900">{l.title}</span>
-                            <Stars count={l.stars} />
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )
-              })}
-            </div>
-          </section>
+          // ── 목차 (읽음 체크는 계정별) ─────────────────────────────────────
+          <NoteOutline
+            key={book.id}
+            bookId={book.id}
+            bookTitle={book.title}
+            chapters={outline!.chapters}
+            lectures={outline!.lectures}
+            initialRead={readAnchors}
+          />
         )}
       </div>
     </div>

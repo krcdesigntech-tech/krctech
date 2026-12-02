@@ -120,3 +120,73 @@ export async function searchNotes(query: string, bookId?: string, limit = 40): P
     excerpt: excerptAround(plain, words, 160),
   }))
 }
+
+// ── 읽음 표시 (계정별) ─────────────────────────────────────────────────────
+
+/** 이 사용자가 이 책에서 읽었다고 표시한 항목의 anchor 목록. */
+export async function listReadAnchors(userId: string, bookId: string): Promise<string[]> {
+  const { data, error } = await createAdminClient()
+    .from('exam_note_reads')
+    .select('anchor')
+    .eq('user_id', userId)
+    .eq('book_id', bookId)
+    .range(0, 4999)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Array<{ anchor: string }>).map((r) => r.anchor)
+}
+
+export async function isNoteRead(userId: string, bookId: string, anchor: string): Promise<boolean> {
+  const { data } = await createAdminClient()
+    .from('exam_note_reads')
+    .select('anchor')
+    .eq('user_id', userId)
+    .eq('book_id', bookId)
+    .eq('anchor', anchor)
+    .maybeSingle()
+  return !!data
+}
+
+/**
+ * 읽음 표시를 켜거나 끈다. anchors 는 그 책에 실제로 있는 항목만 반영한다
+ * (없는 항목 이름으로 행이 쌓이지 않게). 반영한 개수를 돌려준다.
+ */
+export async function setNotesRead(
+  userId: string,
+  bookId: string,
+  anchors: string[],
+  read: boolean
+): Promise<number> {
+  const db = createAdminClient()
+  const wanted = Array.from(new Set(anchors)).slice(0, 2000)
+  if (!wanted.length) return 0
+
+  const { data: existing, error: lookupError } = await db
+    .from('exam_note_lectures')
+    .select('anchor')
+    .eq('book_id', bookId)
+    .in('anchor', wanted)
+    .range(0, 4999)
+  if (lookupError) throw new Error(lookupError.message)
+  const valid = ((existing ?? []) as Array<{ anchor: string }>).map((r) => r.anchor)
+  if (!valid.length) return 0
+
+  if (read) {
+    const now = new Date().toISOString()
+    const { error } = await db
+      .from('exam_note_reads')
+      .upsert(
+        valid.map((anchor) => ({ user_id: userId, book_id: bookId, anchor, read_at: now })),
+        { onConflict: 'user_id,book_id,anchor', ignoreDuplicates: true }
+      )
+    if (error) throw new Error(error.message)
+  } else {
+    const { error } = await db
+      .from('exam_note_reads')
+      .delete()
+      .eq('user_id', userId)
+      .eq('book_id', bookId)
+      .in('anchor', valid)
+    if (error) throw new Error(error.message)
+  }
+  return valid.length
+}
