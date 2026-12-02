@@ -43,7 +43,7 @@ export async function middleware(request: NextRequest) {
   // Redirect authenticated users away from login page
   if (user && isAuthRoute) {
     // (본인확인 전이면 다음 요청에서 /verify 로 다시 보내진다)
-    return NextResponse.redirect(new URL('/projects', request.url))
+    return NextResponse.redirect(new URL('/dashboard', request.url))
   }
 
   // ── 본인확인 관문 ───────────────────────────────────────────────────────
@@ -83,12 +83,12 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/verify', request.url))
     }
     if (verified && isVerifyPage) {
-      return NextResponse.redirect(new URL('/projects', request.url))
+      return NextResponse.redirect(new URL('/dashboard', request.url))
     }
 
     // 관리자 화면은 관리자만.
     if (isAdminRoute && !isAdmin) {
-      return NextResponse.redirect(new URL('/projects', request.url))
+      return NextResponse.redirect(new URL('/dashboard', request.url))
     }
   }
 

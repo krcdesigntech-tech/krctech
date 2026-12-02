@@ -74,7 +74,7 @@ export default function VerifyPage() {
       return
     }
     // 서버가 새 상태로 다시 판단하도록 전체를 새로 읽는다.
-    window.location.assign('/projects')
+    window.location.assign('/dashboard')
   }
 
   async function signOut() {

@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/projects'
+  const next = searchParams.get('next') ?? '/dashboard'
 
   // Vercel 프록시 뒤에서는 x-forwarded-host를 사용해야 올바른 도메인을 얻을 수 있음
   const forwardedHost = request.headers.get('x-forwarded-host')

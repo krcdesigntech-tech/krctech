@@ -23,10 +23,10 @@ import { useRouter } from 'next/navigation'
 const NAV_ICON_SIZE = 20
 
 const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; adminOnly: boolean }> = [
-  { href: '/projects', label: '내 사업', icon: ClipboardList, adminOnly: false },
   { href: '/dashboard', label: 'AI 질문', icon: MessageSquareText, adminOnly: false },
   { href: '/guidelines', label: '실무요령', icon: BookOpen, adminOnly: false },
   { href: '/notes', label: '기술사노트', icon: GraduationCap, adminOnly: false },
+  { href: '/projects', label: '내 사업', icon: ClipboardList, adminOnly: false },
   { href: '/documents', label: '자료실', icon: FolderOpen, adminOnly: false },
 ]
 
