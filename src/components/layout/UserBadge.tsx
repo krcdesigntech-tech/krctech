@@ -2,11 +2,12 @@
 
 import { createContext, useContext } from 'react'
 import Link from 'next/link'
-import { IdCard } from 'lucide-react'
+import { BadgeCheck, User } from 'lucide-react'
 
 interface UserInfo {
-  /** 본인확인으로 연결된 사번. 없으면 null */
-  employeeNumber: string | null
+  signedIn: boolean
+  verified: boolean
+  companyId: string | null
 }
 
 const UserContext = createContext<UserInfo | null>(null)
@@ -17,20 +18,26 @@ export function UserProvider({ value, children }: { value: UserInfo; children: R
 }
 
 /**
- * 화면 오른쪽 위의 사번 표시. 누르면 회원정보(더보기)로 간다.
- * 로그인 화면처럼 사용자 정보가 없는 곳에서는 아무것도 그리지 않는다.
+ * 화면 오른쪽 위의 회사 계정 아이디 버튼.
+ * 인증된 회사 메일(@ekr.or.kr) 앞 아이디를 표시하고, 누르면 회원정보(더보기)로 간다.
  */
 export function UserBadge() {
   const user = useContext(UserContext)
-  if (!user?.employeeNumber) return null
+  if (!user?.signedIn) return null
+  const label = user.companyId || '내 정보'
   return (
     <Link
       href="/more"
-      className="inline-flex items-center gap-1.5 h-7 px-2 min-[400px]:px-2.5 rounded-full border border-gray-300 bg-white text-xs font-medium text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors shrink-0"
-      aria-label={`사번 ${user.employeeNumber} · 회원정보 보기`}
+      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-gray-300 bg-white text-xs font-medium text-gray-800 hover:border-primary-600 hover:text-primary-700 transition-colors shrink-0 max-w-[160px]"
+      aria-label={user.companyId ? `회사 계정 ${user.companyId}, 내 정보 보기` : '내 정보 보기'}
+      title={user.companyId ? `${user.companyId}` : '내 정보'}
     >
-      <IdCard size={14} aria-hidden="true" className="hidden min-[400px]:block" />
-      <span className="tracking-wide tabular-nums">{user.employeeNumber}</span>
+      {user.verified ? (
+        <BadgeCheck size={14} aria-hidden="true" className="text-status-success-ink shrink-0" />
+      ) : (
+        <User size={14} aria-hidden="true" className="shrink-0" />
+      )}
+      <span className="truncate">{label}</span>
     </Link>
   )
 }

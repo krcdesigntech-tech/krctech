@@ -1,62 +1,44 @@
 /**
  * 직원 본인확인 규칙 (순수 로직 — DB·네트워크 없음).
  *
- * 로그인 방식은 KRC 해외사업관리시스템(krcglobal)과 같다.
+ * 사번·직원 명부를 보유하지 않는 도메인 메일 인증 방식:
  *   1) 구글 로그인만 받는다.
  *   2) 처음 로그인한 계정은 '본인확인 전(pending)' 이다.
- *   3) 사번 7자리를 넣으면 직원 명부에 등록된 그 사번의 회사 메일(@ekr.or.kr)로 6자리 코드를 보낸다.
- *      주소는 이용자가 적지 않는다 — 남의 사번으로는 코드를 받을 수 없다.
- *   4) 코드를 확인하면 '확인됨(verified)' 이 된다. 한 사번은 한 계정에만 연결된다.
- *
- * 명부의 회사 메일은 서버 환경 변수 ROSTER_PEPPER 에서 만든 열쇠로 암호화해 둔다.
- * 열쇠가 DB 밖에 있으므로 DB 만 유출돼서는 주소를 알 수 없다.
+ *   3) 회사 메일(@ekr.or.kr) 앞 아이디만 입력하면 메모리에서만 주소를 조합해 6자리 코드를 보낸다.
+ *      DB 에는 화면 표시용 아이디(company_id)와 중복 방지용 비가역 해시(company_email_hash)만 보관한다.
+ *   4) 코드를 확인하면 '확인됨(verified)' 이 된다. 한 회사 메일은 한 계정에만 연결된다.
  */
 
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 
-// ── 사번 ──────────────────────────────────────────────────────────────────
-const EMPLOYEE_NUMBER_RE = /^\d{7}$/
+// ── 회사 메일 아이디 (@ekr.or.kr) ─────────────────────────────────────────
+export const COMPANY_DOMAIN = 'ekr.or.kr'
+export const ALLOWED_DOMAINS = [COMPANY_DOMAIN]
 
-export function normalizeEmployeeNumber(value: unknown): string {
+// 영문 소문자·숫자·점(.)·밑줄(_)·하이픈(-)만 허용. '+' 별칭(서브어드레싱)을 막아 1메일 다계정 우회를 방지한다.
+const COMPANY_ID_RE = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/
+
+/**
+ * 입력값에서 @ekr.or.kr 앞 아이디를 정리한다.
+ * 사용자가 실수로 전체 주소(hong@ekr.or.kr)를 붙여 넣어도 @ekr.or.kr 만 떼어 내고,
+ * 다른 도메인(@gmail.com 등)은 그대로 남겨 검증에서 거부한다.
+ */
+export function normalizeCompanyId(value: unknown): string {
   if (value == null) return ''
-  return String(value)
-    .normalize('NFKC') // 전각 숫자 → 반각
-    .replace(/[\s-]/g, '')
+  const s = String(value).normalize('NFKC').trim().toLowerCase()
+  const suffix = `@${COMPANY_DOMAIN}`
+  if (s.endsWith(suffix)) return s.slice(0, -suffix.length)
+  return s
 }
 
-export function isValidEmployeeNumber(value: string): boolean {
-  return EMPLOYEE_NUMBER_RE.test(value)
+export function isValidCompanyId(id: string): boolean {
+  if (!id || id.includes('..')) return false
+  return COMPANY_ID_RE.test(id)
 }
 
-// ── 잠금 ──────────────────────────────────────────────────────────────────
-// 계정 축: 한 구글 계정이 여러 사번을 찔러 보는 것을 막는다.
-const ACCOUNT_SOFT_THRESHOLD = 5
-const ACCOUNT_HARD_THRESHOLD = 10
-// 사번 축: 여러 계정으로 한 사번의 코드를 맞히려는 것을 막는다.
-const ROSTER_SOFT_THRESHOLD = 5
-const ROSTER_HARD_THRESHOLD = 20
-const SOFT_MINUTES = 30
-const HARD_MINUTES = 60 * 24
-
-function lockMinutes(failed: number, soft: number, hard: number): number {
-  if (failed >= hard) return HARD_MINUTES
-  if (failed >= soft) return SOFT_MINUTES
-  return 0
+export function buildCompanyEmail(id: string): string {
+  return `${id}@${COMPANY_DOMAIN}`
 }
-
-export const accountLockMinutes = (failed: number) =>
-  lockMinutes(failed, ACCOUNT_SOFT_THRESHOLD, ACCOUNT_HARD_THRESHOLD)
-export const rosterLockMinutes = (failed: number) =>
-  lockMinutes(failed, ROSTER_SOFT_THRESHOLD, ROSTER_HARD_THRESHOLD)
-
-/** IP·전체 축: 최근 WINDOW_MINUTES 분 동안의 실패 수 상한. */
-export const WINDOW_MINUTES = 10
-export const IP_MAX_FAILURES = 20
-export const GLOBAL_MAX_FAILURES = 200
-
-// ── 회사 메일 ─────────────────────────────────────────────────────────────
-export const ALLOWED_DOMAINS = ['ekr.or.kr']
-const LOCAL_RE = /^[A-Za-z0-9._%+-]{1,64}$/
 
 export function normalizeEmail(value: unknown): string {
   return String(value ?? '').trim().toLowerCase()
@@ -66,50 +48,43 @@ export function isCompanyEmail(email: string): boolean {
   const e = normalizeEmail(email)
   const at = e.lastIndexOf('@')
   if (at <= 0 || e.indexOf('@') !== at) return false
-  return LOCAL_RE.test(e.slice(0, at)) && ALLOWED_DOMAINS.includes(e.slice(at + 1))
+  const local = e.slice(0, at)
+  const domain = e.slice(at + 1)
+  return isValidCompanyId(local) && ALLOWED_DOMAINS.includes(domain)
 }
 
-function keyFromPepper(pepper: string): Buffer {
-  return createHash('sha256').update(`roster-email-key:${pepper}`).digest()
+// ── 잠금 ──────────────────────────────────────────────────────────────────
+const ACCOUNT_SOFT_THRESHOLD = 5
+const ACCOUNT_HARD_THRESHOLD = 10
+const SOFT_MINUTES = 30
+const HARD_MINUTES = 60 * 24
+
+export function accountLockMinutes(failed: number): number {
+  if (failed >= ACCOUNT_HARD_THRESHOLD) return HARD_MINUTES
+  if (failed >= ACCOUNT_SOFT_THRESHOLD) return SOFT_MINUTES
+  return 0
 }
 
-/** AES-256-GCM. 결과는 base64url(iv 12 + tag 16 + 암호문). */
-export function encryptEmail(email: string, pepper: string): string {
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', keyFromPepper(pepper), iv)
-  const body = Buffer.concat([cipher.update(normalizeEmail(email), 'utf8'), cipher.final()])
-  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url')
-}
+/** IP·전체 축: 최근 WINDOW_MINUTES 분 동안의 실패 수 상한. */
+export const WINDOW_MINUTES = 10
+export const IP_MAX_FAILURES = 20
+export const GLOBAL_MAX_FAILURES = 200
 
-/** 풀 수 없으면(다른 페퍼·변조·빈 값) 빈 문자열. */
-export function decryptEmail(token: string | null | undefined, pepper: string): string {
-  if (!token) return ''
-  try {
-    const raw = Buffer.from(token, 'base64url')
-    if (raw.length < 12 + 16 + 1) return ''
-    const decipher = createDecipheriv('aes-256-gcm', keyFromPepper(pepper), raw.subarray(0, 12))
-    decipher.setAuthTag(raw.subarray(12, 28))
-    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')
-  } catch {
-    return ''
-  }
-}
-
+// ── 해시 · 코드 ───────────────────────────────────────────────────────────
 const hmac = (pepper: string, message: string) =>
   createHmac('sha256', pepper).update(message).digest('hex')
 
-/** 어느 회사 메일로 확인했는지 남기되 주소 자체는 저장하지 않기 위한 값. */
+/** 중복 가입 방지용 비가역 해시(원문 이메일은 DB 에 저장하지 않는다). */
 export function emailHash(email: string, pepper: string): string {
   return hmac(pepper, `email:${normalizeEmail(email)}`)
 }
 
-// ── 코드 ──────────────────────────────────────────────────────────────────
 export const CODE_TTL_MINUTES = 10
 /** 코드 하나에 틀릴 수 있는 횟수 */
 export const MAX_CODE_ATTEMPTS = 5
-/** 한 계정 / 한 사번이 한 시간에 받을 수 있는 코드 수 */
+/** 한 계정 / 한 회사 메일이 한 시간에 받을 수 있는 코드 수 */
 export const SEND_PER_HOUR_USER = 5
-export const SEND_PER_HOUR_EMPLOYEE = 5
+export const SEND_PER_HOUR_EMAIL = 5
 
 export function newCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0')
@@ -127,18 +102,19 @@ export function codeMatches(userId: string, code: string, stored: string, pepper
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-/** 로그에 사번을 그대로 남기지 않기 위한 짧은 표식. */
-export function correlationTag(employeeNumber: string, pepper: string): string {
-  return hmac(pepper, `tag:${employeeNumber}`).slice(0, 10)
+/** 로그에 이메일·아이디를 남기지 않기 위한 짧은 표식. */
+export function correlationTag(key: string, pepper: string): string {
+  return hmac(pepper, `tag:${key}`).slice(0, 10)
 }
 
 // ── 로그인 제공자 ─────────────────────────────────────────────────────────
-// (Edge 런타임인 미들웨어도 쓰므로 node:crypto 가 없는 별도 파일에 둔다)
 export { ALLOWED_LOGIN_PROVIDERS, isGoogleUser } from './google-user'
 
-/** 화면에 보여 주는 가린 주소 — 도메인만 보인다. */
-export function maskedCompanyEmail(): string {
-  return `●●●●@${ALLOWED_DOMAINS[0]}`
+/** 화면 안내용 가린 주소 (예: ho●●@ekr.or.kr). */
+export function maskedCompanyEmail(id?: string): string {
+  if (!id) return `●●●●@${COMPANY_DOMAIN}`
+  const visible = id.length <= 2 ? id.slice(0, 1) : id.slice(0, 2)
+  return `${visible}●●@${COMPANY_DOMAIN}`
 }
 
 export function codeMailMessage(code: string): { subject: string; text: string; html: string } {

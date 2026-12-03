@@ -51,9 +51,9 @@ export function DeleteAccountButton({ variant = 'link' }: { variant?: 'link' | '
         <div className="text-sm text-gray-700 space-y-2 mb-4">
           <p>계정을 삭제하면 아래 내용이 모두 지워지고 되돌릴 수 없습니다.</p>
           <ul className="list-disc pl-5 space-y-0.5">
-            <li>로그인 계정과 회원정보(사번 연결 포함)</li>
+            <li>로그인 계정과 회원정보(회사 메일 인증 정보 포함)</li>
             <li>내 사업, 내가 올린 문서</li>
-            <li>AI 질문 기록, 기술사노트 읽음 표시</li>
+            <li>AI 질문 기록, 기술사노트 읽음·다시 보기 표시</li>
           </ul>
           <p>다시 이용하려면 새로 로그인해 본인확인을 받아야 합니다.</p>
         </div>

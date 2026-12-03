@@ -47,7 +47,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // ── 본인확인 관문 ───────────────────────────────────────────────────────
-  // 로그인한 계정은 본인확인(사번 + 회사 메일 코드)을 마쳐야 화면과 API 를 쓸 수 있다.
+  // 로그인한 계정은 직원 메일(@ekr.or.kr) 인증을 마쳐야 화면과 API 를 쓸 수 있다.
   // 구글이 아닌 방법으로 만든 계정은 본인확인을 통과할 수 없으므로 여기서 계속 막힌다.
   if (user && !isPublicRoute && !isCallbackRoute) {
     const isVerifyPage = pathname === '/verify'

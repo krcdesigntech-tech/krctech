@@ -24,14 +24,14 @@ export const getCurrentProfile = cache(async () => {
   if (!user) return null
   const { data } = await createAdminClient()
     .from('profiles')
-    .select('full_name, role, access_status, employee_number, verified_at')
+    .select('full_name, role, access_status, company_id, verified_at')
     .eq('id', user.id)
     .maybeSingle()
   return data as {
     full_name: string | null
     role: UserRole
     access_status: 'pending' | 'verified'
-    employee_number: string | null
+    company_id: string | null
     verified_at: string | null
   } | null
 })

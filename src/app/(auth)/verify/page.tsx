@@ -2,14 +2,14 @@
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { IdCard, MailCheck, LogOut } from 'lucide-react'
+import { Mail, MailCheck, LogOut } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { createClient } from '@/lib/supabase/client'
 import { markUnlocked } from '@/lib/native/app-lock'
 import { DeleteAccountButton } from '@/components/layout/DeleteAccountButton'
 
-type Step = 'employee' | 'code'
+type Step = 'email' | 'code'
 
 interface ApiBody {
   success?: boolean
@@ -19,15 +19,24 @@ interface ApiBody {
   expiresInMinutes?: number
 }
 
+const COMPANY_DOMAIN = 'ekr.or.kr'
+const COMPANY_ID_RE = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/
+
+function cleanEmailId(raw: string): string {
+  const s = raw.trim().toLowerCase()
+  const suffix = `@${COMPANY_DOMAIN}`
+  return s.endsWith(suffix) ? s.slice(0, -suffix.length) : s
+}
+
 /**
- * 본인확인 — 구글 로그인 뒤 한 번만 거친다.
- * 1) 사번 7자리 → 명부에 등록된 회사 메일로 6자리 코드 발송
- * 2) 코드 입력 → 확인되면 서비스를 쓸 수 있다
+ * 직원 본인확인 — 구글 로그인 뒤 한 번만 거친다.
+ * 1) 회사 메일(@ekr.or.kr) 앞 아이디 입력 → 6자리 인증 코드 발송
+ * 2) 코드 입력 → 확인되면 서비스를 쓸 수 있다 (사번·직원명부 미보유, 아이디만 표시용 저장)
  */
 export default function VerifyPage() {
   const router = useRouter()
-  const [step, setStep] = useState<Step>('employee')
-  const [employeeNumber, setEmployeeNumber] = useState('')
+  const [step, setStep] = useState<Step>('email')
+  const [emailId, setEmailId] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,12 +57,16 @@ export default function VerifyPage() {
     }
   }
 
+  const normalizedId = cleanEmailId(emailId)
+  const emailIdValid = !!normalizedId && !normalizedId.includes('..') && COMPANY_ID_RE.test(normalizedId)
+  const codeValid = /^\d{6}$/.test(code)
+
   async function requestCode() {
-    if (busy) return
+    if (busy || !emailIdValid) return
     setBusy(true)
     setError(null)
     setNotice(null)
-    const { ok, body } = await post('/api/auth/verify-employee', { employeeNumber })
+    const { ok, body } = await post('/api/auth/verify-employee', { emailId: normalizedId })
     setBusy(false)
     if (!ok) {
       setError(body.message || '코드를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.')
@@ -66,7 +79,7 @@ export default function VerifyPage() {
   }
 
   async function confirmCode() {
-    if (busy) return
+    if (busy || !codeValid) return
     setBusy(true)
     setError(null)
     const { ok, body } = await post('/api/auth/verify-employee/confirm', { code })
@@ -75,8 +88,7 @@ export default function VerifyPage() {
       setError(body.message || '확인하지 못했습니다. 다시 시도해 주세요.')
       return
     }
-    // 서버가 새 상태로 다시 판단하도록 전체를 새로 읽는다.
-    markUnlocked() // 방금 본인확인을 마쳤으니 앱 잠금 확인은 건너뛴다(앱이 아니면 영향 없음)
+    markUnlocked()
     window.location.assign('/dashboard')
   }
 
@@ -85,33 +97,34 @@ export default function VerifyPage() {
     router.push('/login')
   }
 
-  const employeeValid = /^\d{7}$/.test(employeeNumber)
-  const codeValid = /^\d{6}$/.test(code)
-
   return (
     <Card>
       <div className="text-center mb-6">
         <div className="mx-auto mb-3 w-12 h-12 rounded-xl bg-primary-light flex items-center justify-center">
-          {step === 'employee' ? (
-            <IdCard size={24} className="text-primary-700" aria-hidden="true" />
+          {step === 'email' ? (
+            <Mail size={24} className="text-primary-700" aria-hidden="true" />
           ) : (
             <MailCheck size={24} className="text-primary-700" aria-hidden="true" />
           )}
         </div>
-        <h2 className="text-xl font-bold text-gray-900">본인확인</h2>
+        <h2 className="text-xl font-bold text-gray-900">직원 메일 인증</h2>
         <p className="text-sm text-gray-600 mt-1.5 leading-relaxed">
-          한국농어촌공사 직원만 이용할 수 있습니다.
+          한국농어촌공사 직원(@{COMPANY_DOMAIN})만 이용할 수 있습니다.
           <br />
-          처음 한 번만 확인하면 됩니다.
+          처음 한 번만 메일 인증을 마치면 됩니다.
         </p>
       </div>
 
       <ol className="flex items-center justify-center gap-2 text-xs font-medium mb-6" aria-label="진행 단계">
-        <li className={step === 'employee' ? 'text-primary-700' : 'text-gray-500'}>1. 사번 입력</li>
+        <li className={step === 'email' ? 'text-primary-700 font-semibold' : 'text-gray-500'}>
+          1. 메일 아이디 입력
+        </li>
         <li aria-hidden="true" className="text-gray-400">
           →
         </li>
-        <li className={step === 'code' ? 'text-primary-700' : 'text-gray-500'}>2. 메일 코드 확인</li>
+        <li className={step === 'code' ? 'text-primary-700 font-semibold' : 'text-gray-500'}>
+          2. 인증 코드 확인
+        </li>
       </ol>
 
       {notice && step === 'code' && (
@@ -125,31 +138,40 @@ export default function VerifyPage() {
         </p>
       )}
 
-      {step === 'employee' ? (
+      {step === 'email' ? (
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (employeeValid) requestCode()
+            if (emailIdValid) requestCode()
           }}
         >
-          <label htmlFor="employee-number" className="block text-sm font-semibold text-gray-900 mb-1.5">
-            사번 (7자리)
+          <label htmlFor="company-email-id" className="block text-sm font-semibold text-gray-900 mb-1.5">
+            회사 메일 아이디
           </label>
-          <input
-            id="employee-number"
-            value={employeeNumber}
-            onChange={(e) => setEmployeeNumber(e.target.value.replace(/\D/g, '').slice(0, 7))}
-            inputMode="numeric"
-            autoComplete="off"
-            autoFocus
-            placeholder="예) 1234567"
-            className="w-full h-12 px-4 rounded-btn border border-gray-300 bg-white text-lg tracking-widest text-gray-900 placeholder:text-gray-400 placeholder:tracking-normal focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary/25"
-          />
+          <div className="flex items-stretch rounded-btn border border-gray-300 bg-white overflow-hidden focus-within:border-primary-600 focus-within:ring-2 focus-within:ring-primary/25">
+            <input
+              id="company-email-id"
+              value={emailId}
+              onChange={(e) => setEmailId(cleanEmailId(e.target.value).replace(/\s/g, '').slice(0, 64))}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              placeholder="아이디 입력"
+              className="flex-1 min-w-0 h-12 px-3.5 bg-transparent text-base text-gray-900 placeholder:text-gray-400 focus:outline-none"
+            />
+            <span className="shrink-0 flex items-center px-3 bg-surface-soft border-l border-gray-200 text-sm font-medium text-gray-600 select-none">
+              @{COMPANY_DOMAIN}
+            </span>
+          </div>
           <p className="text-[13px] text-gray-600 mt-2 leading-relaxed">
-            사번에 등록된 회사 메일(@ekr.or.kr)로 6자리 코드를 보냅니다.
+            입력한 <strong>@{COMPANY_DOMAIN}</strong> 주소로 6자리 인증 코드를 보냅니다.
+            <br />
+            사번이나 직원 명부는 저장하지 않으며, 인증된 회사 아이디만 화면 표시용으로 보관합니다.
           </p>
-          <Button type="submit" size="lg" className="w-full mt-5" loading={busy} disabled={!employeeValid}>
-            코드 받기
+          <Button type="submit" size="lg" className="w-full mt-5" loading={busy} disabled={!emailIdValid}>
+            인증 코드 받기
           </Button>
         </form>
       ) : (
@@ -173,8 +195,8 @@ export default function VerifyPage() {
             className="w-full h-12 px-4 rounded-btn border border-gray-300 bg-white text-lg tracking-[0.4em] text-center text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary/25"
           />
           <p className="text-[13px] text-gray-600 mt-2 leading-relaxed">
-            코드는 10분 동안 쓸 수 있습니다. 메일이 오지 않으면 스팸함을 확인하고, 그래도 없으면 사번을 다시
-            확인하거나 관리자에게 문의해 주세요.
+            코드는 10분 동안 유효합니다. 메일이 오지 않으면 스팸함을 확인하고, 아이디가 틀렸다면 다시 입력해
+            주세요.
           </p>
           <Button type="submit" size="lg" className="w-full mt-5" loading={busy} disabled={!codeValid}>
             확인
@@ -185,12 +207,12 @@ export default function VerifyPage() {
             className="w-full mt-2"
             disabled={busy}
             onClick={() => {
-              setStep('employee')
+              setStep('email')
               setError(null)
               setNotice(null)
             }}
           >
-            사번 다시 입력
+            메일 아이디 다시 입력
           </Button>
         </form>
       )}

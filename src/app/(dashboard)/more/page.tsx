@@ -78,8 +78,6 @@ export default async function MorePage() {
 
   const isAdmin = profile?.role === 'admin'
   const name = profile?.full_name || user.email?.split('@')[0] || '사용자'
-  // 사번은 뒤 3자리만 보인다.
-  const maskedEmployee = profile?.employee_number ? `●●●●${profile.employee_number.slice(-3)}` : null
 
   return (
     <div>
@@ -107,8 +105,14 @@ export default async function MorePage() {
               </div>
             </div>
             <dl className="border-t border-gray-200 divide-y divide-gray-200 text-sm">
+              {profile?.company_id && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
+                  <dt className="text-gray-600">회사 아이디</dt>
+                  <dd className="font-medium text-gray-900 break-all">{profile.company_id}</dd>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-3 px-4 py-3">
-                <dt className="text-gray-600">본인확인</dt>
+                <dt className="text-gray-600">직원 인증</dt>
                 <dd className="flex items-center gap-1.5 font-medium text-gray-900">
                   {profile?.access_status === 'verified' ? (
                     <>
@@ -125,12 +129,6 @@ export default async function MorePage() {
                   )}
                 </dd>
               </div>
-              {maskedEmployee && (
-                <div className="flex items-center justify-between gap-3 px-4 py-3">
-                  <dt className="text-gray-600">사번</dt>
-                  <dd className="font-medium text-gray-900 tracking-wider">{maskedEmployee}</dd>
-                </div>
-              )}
             </dl>
             <div className="border-t border-gray-200 p-3">
               <SignOutButton />

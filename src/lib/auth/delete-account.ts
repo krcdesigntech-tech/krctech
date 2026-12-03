@@ -2,10 +2,10 @@
  * 계정 삭제 (회원 탈퇴) — 서버 전용.
  *
  * 앱 스토어 요건: 앱에서 만든 계정은 앱 안에서 지울 수 있어야 한다.
- * 지우는 것: 로그인 계정, 프로필(사번 연결 포함), 내 사업, 내 문서(원본 파일 포함), AI 질문 기록,
- *           기술사노트 읽음 표시, 본인확인 코드.
+ * 지우는 것: 로그인 계정, 프로필(회사 메일 인증 해시 포함), 내 사업, 내 문서(원본 파일 포함), AI 질문 기록,
+ *           기술사노트 읽음·북마크 표시, 본인확인 코드.
  * 남기는 것: 누가 한 것인지 알 수 없게 된 통계성 기록(외래키가 SET NULL 인 활동 기록 등).
- * 사번은 명부에서 연결만 풀린다 — 같은 직원이 나중에 다시 가입해 본인확인을 할 수 있다.
+ * 계정 삭제 시 회사 메일 인증 해시도 함께 삭제되어, 같은 직원이 나중에 다시 가입해 인증할 수 있다.
  */
 import { createAdminClient } from '@/lib/supabase/admin'
 import { deleteR2Object } from '@/lib/r2/client'
@@ -64,13 +64,7 @@ export async function deleteAccount(userId: string): Promise<DeleteAccountResult
   // 2) 질문·답변 원문. qa_logs.user_id 는 ON DELETE SET NULL 이라 그대로 두면 내용이 남는다.
   await db.from('qa_logs').delete().eq('user_id', userId)
 
-  // 3) 사번 연결 해제(연결 시각도 지운다). claimed_user_id 는 계정 삭제 때 NULL 이 되지만 미리 정리한다.
-  await db
-    .from('employee_roster')
-    .update({ claimed_user_id: null, claimed_at: null })
-    .eq('claimed_user_id', userId)
-
-  // 4) 로그인 계정 삭제 → 프로필·사업·읽음 표시·본인확인 코드 등은 ON DELETE CASCADE 로 함께 지워진다.
+  // 3) 로그인 계정 삭제 → 프로필(회사 메일 해시 포함)·사업·읽음/북마크·본인확인 코드 등은 ON DELETE CASCADE 로 함께 지워진다.
   const { error } = await db.auth.admin.deleteUser(userId)
   if (error) {
     return { ok: false, status: 500, message: '계정을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
