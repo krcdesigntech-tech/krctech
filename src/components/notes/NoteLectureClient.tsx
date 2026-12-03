@@ -147,6 +147,16 @@ export function NoteLectureClient({
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  // Lightbox 열려 있을 때 배경 스크롤 잠금
+  useEffect(() => {
+    if (!lightbox) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [lightbox])
+
   // 드로어가 열릴 때 현재 항목으로 스크롤
   useEffect(() => {
     if (drawerOpen) {
@@ -776,51 +786,66 @@ export function NoteLectureClient({
       {/* ── 그림 확대 Lightbox ── */}
       {lightbox && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 flex flex-col p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center px-3 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
           role="dialog"
           aria-modal="true"
           aria-label="그림 확대 보기"
           onClick={() => setLightbox(null)}
         >
-          <div className="flex items-center justify-end gap-2 pb-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              onClick={() => setZoomed((z) => !z)}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-btn bg-white/15 text-white text-xs font-semibold hover:bg-white/25"
-            >
-              {zoomed ? <ZoomOut size={15} aria-hidden="true" /> : <ZoomIn size={15} aria-hidden="true" />}
-              {zoomed ? '원래 크기' : '2배 확대'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLightbox(null)}
-              aria-label="닫기"
-              className="w-9 h-9 rounded-btn bg-white/15 text-white flex items-center justify-center hover:bg-white/25"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div
-            className="flex-1 min-h-0 overflow-auto flex items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={lightbox.src}
-              alt={lightbox.caption}
-              onClick={() => setZoomed((z) => !z)}
-              className={`rounded bg-white p-2 shadow-2xl transition-all ${
-                zoomed ? 'max-w-none w-[180vw] sm:w-[1300px] cursor-zoom-out' : 'max-w-full max-h-full cursor-zoom-in'
+          <div className="w-full max-w-[1100px] max-h-full flex flex-col items-center justify-center gap-3">
+            <div
+              className={`w-full min-h-0 flex ${
+                zoomed ? 'max-h-[74dvh] overflow-auto' : 'justify-center items-center'
               }`}
-            />
-          </div>
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightbox.src}
+                alt={lightbox.caption}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setZoomed((z) => !z)
+                }}
+                className={`rounded-lg bg-white p-2 shadow-2xl transition-all ${
+                  zoomed
+                    ? 'max-w-none w-[180vw] sm:w-[1300px] m-auto cursor-zoom-out'
+                    : 'max-w-full max-h-[72dvh] object-contain cursor-zoom-in'
+                }`}
+              />
+            </div>
 
-          {lightbox.caption && (
-            <p className="pt-3 text-center text-xs sm:text-sm text-white/90 max-w-[720px] mx-auto leading-relaxed shrink-0">
-              {lightbox.caption}
-            </p>
-          )}
+            {lightbox.caption && (
+              <p
+                className="text-center text-xs sm:text-sm text-white/90 max-w-[720px] leading-relaxed shrink-0"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {lightbox.caption}
+              </p>
+            )}
+
+            <div
+              className="flex items-center justify-center gap-2.5 pt-1 shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setZoomed((z) => !z)}
+                className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-full bg-white/15 border border-white/25 text-white text-sm font-semibold hover:bg-white/25 active:scale-95 transition"
+              >
+                {zoomed ? <ZoomOut size={16} aria-hidden="true" /> : <ZoomIn size={16} aria-hidden="true" />}
+                {zoomed ? '원래 크기' : '2배 확대'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                aria-label="닫기"
+                className="inline-flex items-center justify-center gap-1.5 h-11 min-w-[112px] px-5 rounded-full bg-white text-gray-900 text-sm font-bold shadow-lg hover:bg-gray-100 active:scale-95 transition"
+              >
+                <X size={18} aria-hidden="true" />
+                닫기
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </>
