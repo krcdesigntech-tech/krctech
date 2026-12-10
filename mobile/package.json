@@ -1,7 +1,7 @@
 {
   "name": "nonggongnote-mobile",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "기술박사의 농공노트 iOS·Android 앱 (Capacitor 껍데기 — 화면은 운영 사이트를 띄운다)",
   "scripts": {
     "sync": "cap sync && node scripts/apply-native-config.mjs",

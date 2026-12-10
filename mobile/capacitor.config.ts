@@ -47,10 +47,13 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: isDev,
   },
   plugins: {
+    // Android 12+ 기본 OS 스플래시(노트 아이콘만 표시)는 즉시 넘기고,
+    // MainActivity.java(Android) · SceneDelegate.swift(iOS) 에서 동일한 풀스크린 스플래시를 1.2초간 표시한다.
     SplashScreen: {
-      launchShowDuration: 800,
+      launchShowDuration: 0,
       backgroundColor: BG,
       showSpinner: false,
+      androidScaleType: 'CENTER_CROP',
     },
     // 안드로이드 상태바·내비게이션바: 밝은 화면에 맞춘 어두운 아이콘, 안전 영역 값은 CSS env() 로 전달
     SystemBars: {

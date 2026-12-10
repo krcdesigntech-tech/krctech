@@ -87,7 +87,7 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
 
   return (
     <div>
-      <Header title="AI 질문" rightLabel="한국농어촌공사 기후대응처" subtitle="기술박사의 농공노트" />
+      <Header title="농공AI" rightLabel="한국농어촌공사 기후대응처" subtitle="기술박사의 농공노트" />
       <div className="max-w-[880px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
         <AskPanel
           key={`${searchParams?.q ?? ''}|${searchParams?.h ?? ''}`}

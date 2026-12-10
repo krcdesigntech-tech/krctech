@@ -3,26 +3,27 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BookOpen, GraduationCap, Menu, MessageSquareText, type LucideIcon } from 'lucide-react'
+import { BookOpen, ClipboardCheck, GraduationCap, Menu, MessageSquareText, type LucideIcon } from 'lucide-react'
 import { clsx } from 'clsx'
 
 // 메뉴 아이콘은 모두 같은 선 아이콘(lucide)으로 맞춘다.
-const NAV_ICON_SIZE = 22
+const NAV_ICON_SIZE = 20
 
 /**
- * 모바일 하단 메뉴 — 자주 쓰는 세 가지와 '더보기'.
+ * 모바일 하단 메뉴 — 자주 쓰는 네 가지(농공AI·실무요령·기술사노트·4급TEST)와 '더보기'.
  * 내 사업 · 자료실 · 관리 · 회원정보(로그아웃)는 더보기(/more) 화면에서 들어간다.
  */
 const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; match: (p: string) => boolean }> = [
   {
     href: '/dashboard',
-    label: 'AI 질문',
+    label: '농공AI',
     icon: MessageSquareText,
-    // 주제별 가이드 상세(/legal/...)는 AI 질문에 속한다.
+    // 주제별 가이드 상세(/legal/...)는 농공AI에 속한다.
     match: (p) => p === '/dashboard' || p.startsWith('/legal'),
   },
   { href: '/guidelines', label: '실무요령', icon: BookOpen, match: (p) => p.startsWith('/guidelines') },
   { href: '/notes', label: '기술사노트', icon: GraduationCap, match: (p) => p.startsWith('/notes') },
+  { href: '/exam', label: '4급TEST', icon: ClipboardCheck, match: (p) => p.startsWith('/exam') },
   {
     href: '/more',
     label: '더보기',
@@ -62,7 +63,7 @@ export function MobileNav() {
             }}
             aria-current={isActive ? 'page' : undefined}
             className={clsx(
-              'flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors',
+              'flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-2 px-0.5 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap',
               isActive ? 'text-primary-700 font-semibold' : 'text-gray-600 hover:text-gray-900'
             )}
           >

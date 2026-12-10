@@ -215,7 +215,7 @@ export default function ChatSessionPage({
 
   return (
     <div className="flex flex-col h-screen">
-      <Header title="AI 질문" />
+      <Header title="농공AI" />
 
       {/* Document filter */}
       {readyDocs.length > 0 && (
