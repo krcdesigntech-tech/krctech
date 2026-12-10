@@ -223,6 +223,21 @@ test('buildInterleavedDeck & buildMockExamDeck: 여러 과목을 고르게 섞�
   assert.equal(counts.nongchon, 8)
   assert.equal(counts.gongun, 8)
   assert.equal(counts.jikje, 4)
+
+  const bigPool = [
+    ...Array.from({ length: 100 }, (_, i) => makeQ(`b1-${i}`, 'nongchon', i + 1)),
+    ...Array.from({ length: 100 }, (_, i) => makeQ(`b2-${i}`, 'gongun', i + 1)),
+    ...Array.from({ length: 50 }, (_, i) => makeQ(`b3-${i}`, 'jikje', i + 1)),
+  ]
+  const mock50 = buildMockExamDeck(bigPool, undefined, () => 0.5)
+  assert.equal(mock50.length, 50)
+  const counts50 = mock50.reduce<Record<string, number>>((acc, q) => {
+    acc[q.subject_id] = (acc[q.subject_id] ?? 0) + 1
+    return acc
+  }, {})
+  assert.equal(counts50.nongchon, 20)
+  assert.equal(counts50.gongun, 20)
+  assert.equal(counts50.jikje, 10)
 })
 
 test('parseExplanation: 관련 법령·정답 이유·오답 분석·조문 원문을 분리한다', () => {

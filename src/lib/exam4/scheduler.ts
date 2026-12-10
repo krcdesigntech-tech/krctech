@@ -213,7 +213,7 @@ export function buildInterleavedDeck(
 /** 실전 모의고사 덱: 전체 과목 문항 비율대로 층화 추출 */
 export function buildMockExamDeck(
   questions: Exam4Question[],
-  totalCount = 40,
+  totalCount = 50,
   rng: () => number = Math.random
 ): Exam4Question[] {
   if (questions.length <= totalCount) return shuffleWith(questions, rng)

@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   Bookmark,
   BookOpen,
   Check,
@@ -17,14 +18,17 @@ import {
   EyeOff,
   Flame,
   Grid2x2,
+  PenLine,
   RotateCcw,
   Save,
+  Send,
+  SkipForward,
   Sparkles,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react'
 import { clsx } from 'clsx'
-import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { parseExplanation } from '@/lib/exam4/scheduler'
@@ -44,6 +48,7 @@ import {
 } from '@/lib/exam4/types'
 
 const CHOICE_KEYS: ChoiceKey[] = ['a', 'b', 'c', 'd']
+const INSTANT_GRADE_STORAGE_KEY = 'exam4_instant_grade'
 
 interface AttemptRecord {
   choice: ChoiceKey
@@ -77,13 +82,12 @@ function formatTimer(sec: number): string {
 
 export function Exam4QuizRunner({
   title,
-  subtitle,
   mode,
   year,
   subjectId,
   questions,
   progressMap,
-  mockDurationSec = 40 * 60,
+  mockDurationSec = 50 * 60,
   onProgressUpdated,
   onSessionSaved,
   onRetryWrong,
@@ -101,13 +105,38 @@ export function Exam4QuizRunner({
   const [showNavGrid, setShowNavGrid] = useState(false)
   const [finished, setFinished] = useState(false)
 
-  // 인출 연습: 해설 덮어두기 토글 (원할 때 스스로 조문을 떠올린 뒤 해설 펼치기)
+  // 1탭 즉시 채점 모드 (학습 모드에서 선지 누르면 바로 채점)
+  const [instantGrade, setInstantGrade] = useState(false)
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(INSTANT_GRADE_STORAGE_KEY) === '1') {
+        setInstantGrade(true)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const toggleInstantGrade = useCallback(() => {
+    setInstantGrade((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(INSTANT_GRADE_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }, [])
+
+  // 인출 연습: 해설 덮어두기 토글
   const [hideExplanationFirst, setHideExplanationFirst] = useState(false)
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set())
   const [statuteOpen, setStatuteOpen] = useState(false)
 
-  // 메모 편집 상태
+  // 메모 편집 상태 (기존 메모가 없을 때는 + 메모 버튼으로 접어둠)
   const [noteDraft, setNoteDraft] = useState('')
+  const [noteOpen, setNoteOpen] = useState(false)
   const [noteSaving, setNoteSaving] = useState(false)
   const [noteSavedTick, setNoteSavedTick] = useState(false)
 
@@ -127,7 +156,9 @@ export function Exam4QuizRunner({
     if (!current) return
     setStatuteOpen(false)
     setNoteSavedTick(false)
-    setNoteDraft(progressMap.get(current.id)?.note ?? '')
+    const savedNote = progressMap.get(current.id)?.note ?? ''
+    setNoteDraft(savedNote)
+    setNoteOpen(savedNote.trim().length > 0)
     if (isMock && !mockSubmitted) {
       setSelectedChoice(mockChoices[current.id]?.choice ?? null)
       setConfidence(mockChoices[current.id]?.confidence ?? 'sure')
@@ -183,16 +214,73 @@ export function Exam4QuizRunner({
     [mode, year, subjectId, onSessionSaved]
   )
 
-  const handleSelectChoice = useCallback(
-    (key: ChoiceKey) => {
-      if (!current) return
-      if (isGraded) return
-      setSelectedChoice(key)
-      if (isMock) {
-        setMockChoices((prev) => ({ ...prev, [current.id]: { choice: key, confidence } }))
+  const gradeChoice = useCallback(
+    async (choiceKey: ChoiceKey) => {
+      if (!current || submitting || isMock || currentAttempt) return
+      setSubmitting(true)
+      const isCorrect = choiceKey === current.correct
+      setAttempts((prev) => ({
+        ...prev,
+        [current.id]: { choice: choiceKey, confidence, isCorrect },
+      }))
+      try {
+        const res = await fetch('/api/exam4/attempt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            questionId: current.id,
+            choice: choiceKey,
+            confidence,
+          }),
+        })
+        if (res.ok) {
+          const data = (await res.json()) as {
+            progress?: Exam4Progress
+            intervalDays?: number
+          }
+          if (data.progress) {
+            onProgressUpdated(data.progress)
+            setAttempts((prev) => ({
+              ...prev,
+              [current.id]: {
+                choice: choiceKey,
+                confidence,
+                isCorrect,
+                intervalDays: data.intervalDays,
+                box: data.progress?.box,
+              },
+            }))
+          }
+        }
+      } finally {
+        setSubmitting(false)
       }
     },
-    [current, isGraded, isMock, confidence]
+    [current, submitting, isMock, currentAttempt, confidence, onProgressUpdated]
+  )
+
+  const handleGradeSingle = useCallback(async () => {
+    if (!selectedChoice) return
+    await gradeChoice(selectedChoice)
+  }, [selectedChoice, gradeChoice])
+
+  const handleSelectChoice = useCallback(
+    (key: ChoiceKey) => {
+      if (!current || isGraded) return
+      if (isMock) {
+        setSelectedChoice(key)
+        setMockChoices((prev) => ({ ...prev, [current.id]: { choice: key, confidence } }))
+        return
+      }
+      // 1탭 즉시 채점 모드이거나, 이미 고른 선지를 한 번 더 누르면 바로 채점
+      if (instantGrade || selectedChoice === key) {
+        setSelectedChoice(key)
+        void gradeChoice(key)
+        return
+      }
+      setSelectedChoice(key)
+    },
+    [current, isGraded, isMock, confidence, instantGrade, selectedChoice, gradeChoice]
   )
 
   const handleChangeConfidence = useCallback(
@@ -220,49 +308,6 @@ export function Exam4QuizRunner({
     [current, isGraded]
   )
 
-  const handleGradeSingle = useCallback(async () => {
-    if (!current || !selectedChoice || submitting || isMock || currentAttempt) return
-    setSubmitting(true)
-    const isCorrect = selectedChoice === current.correct
-    // 낙관적 반영으로 즉각 피드백
-    setAttempts((prev) => ({
-      ...prev,
-      [current.id]: { choice: selectedChoice, confidence, isCorrect },
-    }))
-    try {
-      const res = await fetch('/api/exam4/attempt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          questionId: current.id,
-          choice: selectedChoice,
-          confidence,
-        }),
-      })
-      if (res.ok) {
-        const data = (await res.json()) as {
-          progress?: Exam4Progress
-          intervalDays?: number
-        }
-        if (data.progress) {
-          onProgressUpdated(data.progress)
-          setAttempts((prev) => ({
-            ...prev,
-            [current.id]: {
-              choice: selectedChoice,
-              confidence,
-              isCorrect,
-              intervalDays: data.intervalDays,
-              box: data.progress?.box,
-            },
-          }))
-        }
-      }
-    } finally {
-      setSubmitting(false)
-    }
-  }, [current, selectedChoice, submitting, isMock, currentAttempt, confidence, onProgressUpdated])
-
   const handleSubmitMock = useCallback(async () => {
     if (!isMock || mockSubmitted || submitting) return
     const unanswered = questions.length - Object.keys(mockChoices).length
@@ -289,7 +334,6 @@ export function Exam4QuizRunner({
     setMockSubmitted(true)
     setFinished(true)
 
-    // 답한 문항들을 서버에 병렬 배치 저장(간격반복 반영)
     const answeredEntries = questions.filter((q) => !!mockChoices[q.id])
     const BATCH = 8
     for (let i = 0; i < answeredEntries.length; i += BATCH) {
@@ -424,7 +468,20 @@ export function Exam4QuizRunner({
     }
   }, [index])
 
-  // PC 키보드 단축키 (1~4 선지 선택, Enter 채점/다음, ←/→ 이동, B 북마크)
+  // CBT: 다음 미풀이 문항으로 1-탭 점프
+  const jumpNextUnanswered = useCallback(() => {
+    if (!isMock || mockSubmitted) return
+    for (let offset = 1; offset <= questions.length; offset++) {
+      const idx = (index + offset) % questions.length
+      if (!mockChoices[questions[idx].id]) {
+        setIndex(idx)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+    }
+  }, [isMock, mockSubmitted, questions, index, mockChoices])
+
+  // PC 키보드 단축키
   useEffect(() => {
     if (finished) return
     const onKey = (e: KeyboardEvent) => {
@@ -478,7 +535,6 @@ export function Exam4QuizRunner({
     const overconfidentCnt = Object.values(attempts).filter((a) => !a.isCorrect && a.confidence === 'sure').length
     const luckyGuessCnt = Object.values(attempts).filter((a) => a.isCorrect && a.confidence === 'guess').length
 
-    // 과목별 성적 분석
     const bySubject = new Map<string, { name: string; total: number; correct: number }>()
     for (const q of questions) {
       const a = attempts[q.id]
@@ -490,73 +546,72 @@ export function Exam4QuizRunner({
     }
 
     return (
-      <div className="max-w-[780px] mx-auto px-4 sm:px-6 py-6 space-y-5">
-        <Card padding="lg" className="text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary-light text-primary-700 mb-3">
-            <Sparkles size={26} aria-hidden="true" />
+      <div className="max-w-[740px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
+        <div className="rounded-card border border-gray-200 bg-white p-5 text-center space-y-3">
+          <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-primary-light text-primary-700">
+            <Sparkles size={22} aria-hidden="true" />
           </div>
-          <p className="text-xs font-semibold text-primary-700 tracking-wide">
-            {isMock ? '실전 모의고사 채점 완료' : '학습 세션 완료'}
-          </p>
-          <h2 className="text-2xl font-bold text-gray-900 mt-1">{title}</h2>
-          <div className="mt-5 flex items-baseline justify-center gap-2">
-            <span className="text-5xl font-bold text-primary-700 tabular-nums">{score}</span>
-            <span className="text-lg font-semibold text-gray-600">점</span>
+          <div>
+            <p className="text-xs font-semibold text-primary-700">
+              {isMock ? '실전 CBT 채점 완료' : '학습 세션 완료'}
+            </p>
+            <h2 className="text-lg font-bold text-gray-900 mt-0.5">{title}</h2>
           </div>
-          <p className="text-sm text-gray-600 mt-2">
-            {total}문항 중 <strong className="text-gray-900">{correctCnt}문항 정답</strong> · 소요 시간{' '}
-            {formatTimer(elapsedSec)}
+
+          <div className="flex items-baseline justify-center gap-1.5">
+            <span className="text-4xl font-bold text-primary-700 tabular-nums">{score}</span>
+            <span className="text-base font-semibold text-gray-500">점</span>
+          </div>
+          <p className="text-xs text-gray-600 tabular-nums">
+            {total}문항 중 <strong className="text-gray-900">{correctCnt}문항 정답</strong> · 소요 {formatTimer(elapsedSec)}
           </p>
 
           {(overconfidentCnt > 0 || luckyGuessCnt > 0) && (
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
               {overconfidentCnt > 0 && (
-                <Badge variant="error" size="md">
-                  <AlertTriangle size={13} aria-hidden="true" />
-                  과신 오답 {overconfidentCnt}건 (최우선 복습 등록)
+                <Badge variant="error">
+                  <AlertTriangle size={12} aria-hidden="true" />
+                  과신 오답 {overconfidentCnt}건
                 </Badge>
               )}
-              {luckyGuessCnt > 0 && (
-                <Badge variant="amber" size="md">
-                  찍어서 맞힌 문항 {luckyGuessCnt}건 (내일 재복습 등록)
-                </Badge>
-              )}
+              {luckyGuessCnt > 0 && <Badge variant="amber">찍은 정답 {luckyGuessCnt}건 (내일 복습)</Badge>}
             </div>
           )}
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
             {wrongQuestions.length > 0 && (
               <Button
                 variant="primary"
+                size="sm"
                 onClick={() => onRetryWrong(wrongQuestions)}
-                icon={<RotateCcw size={16} />}
+                icon={<RotateCcw size={14} />}
               >
-                오답 {wrongQuestions.length}문항 바로 재도전
+                오답 {wrongQuestions.length}문항 재도전
               </Button>
             )}
             {isMock && (
               <Button
                 variant="secondary"
+                size="sm"
                 onClick={() => {
                   setFinished(false)
                   setIndex(0)
                 }}
-                icon={<BookOpen size={16} />}
+                icon={<BookOpen size={14} />}
               >
-                해설 하나씩 다시 보기
+                해설 다시 보기
               </Button>
             )}
-            <Button variant="ghost" onClick={onExit}>
-              4급TEST 홈으로
+            <Button variant="ghost" size="sm" onClick={onExit}>
+              홈으로
             </Button>
           </div>
-        </Card>
+        </div>
 
-        {/* 과목별 성적표 */}
         {bySubject.size > 0 && (
-          <Card padding="md">
-            <h3 className="text-sm font-bold text-gray-900 mb-3">과목별 정답률</h3>
-            <div className="space-y-3">
+          <div className="rounded-card border border-gray-200 bg-white p-4 space-y-2.5">
+            <h3 className="text-xs font-bold text-gray-800">과목별 성적표</h3>
+            <div className="space-y-2">
               {Array.from(bySubject.values()).map((s) => {
                 const pct = s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0
                 return (
@@ -567,15 +622,11 @@ export function Exam4QuizRunner({
                         {s.correct}/{s.total} ({pct}%)
                       </span>
                     </div>
-                    <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
                       <div
                         className={clsx(
                           'h-full rounded-full transition-all',
-                          pct >= 80
-                            ? 'bg-status-success'
-                            : pct >= 60
-                              ? 'bg-primary-500'
-                              : 'bg-status-error'
+                          pct >= 80 ? 'bg-status-success' : pct >= 60 ? 'bg-primary-500' : 'bg-status-error'
                         )}
                         style={{ width: `${pct}%` }}
                       />
@@ -584,7 +635,7 @@ export function Exam4QuizRunner({
                 )
               })}
             </div>
-          </Card>
+          </div>
         )}
       </div>
     )
@@ -592,89 +643,115 @@ export function Exam4QuizRunner({
 
   if (!current) {
     return (
-      <div className="max-w-[720px] mx-auto px-4 py-12 text-center">
-        <Card padding="lg">
-          <p className="font-semibold text-gray-900">출제할 문항이 없습니다.</p>
-          <p className="text-sm text-gray-600 mt-1">다른 학습 모드나 과목을 선택해 보세요.</p>
-          <Button variant="secondary" className="mt-4" onClick={onExit}>
+      <div className="max-w-[720px] mx-auto px-3 py-8 text-center">
+        <div className="rounded-card border border-gray-200 bg-white p-6">
+          <p className="font-semibold text-gray-900 text-sm">출제할 문항이 없습니다.</p>
+          <p className="text-xs text-gray-500 mt-1">다른 학습 모드나 과목을 선택해 보세요.</p>
+          <Button variant="secondary" size="sm" className="mt-4" onClick={onExit}>
             돌아가기
           </Button>
-        </Card>
+        </div>
       </div>
     )
   }
 
   const answeredCount = isMock ? Object.keys(mockChoices).length : Object.keys(attempts).length
+  const unansweredCount = questions.length - answeredCount
   const progressPct = Math.round(((index + 1) / questions.length) * 100)
   const remainingSec = Math.max(0, mockDurationSec - elapsedSec)
   const isBookmarked = currentProgress?.bookmarked ?? false
   const currentEliminated = eliminated[current.id] ?? new Set<ChoiceKey>()
-  const shouldShowExplanation =
-    isGraded && (!hideExplanationFirst || revealedIds.has(current.id))
+  const shouldShowExplanation = isGraded && (!hideExplanationFirst || revealedIds.has(current.id))
 
   return (
-    <div className="max-w-[820px] mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-28 md:pb-10 space-y-4">
-      {/* 상단 세션 바 */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={onExit}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          4급TEST 홈
-        </button>
-
-        <div className="flex items-center gap-2">
-          {isMock && !mockSubmitted ? (
-            <Badge variant={remainingSec <= 300 ? 'error' : 'primary'} size="md">
-              <Clock size={13} aria-hidden="true" />
-              남은 시간 {formatTimer(remainingSec)}
-            </Badge>
-          ) : (
-            <span className="text-xs text-gray-500 tabular-nums">{formatTimer(elapsedSec)}</span>
-          )}
-
-          {!isMock && (
+    <div className="max-w-[800px] mx-auto px-3 sm:px-5 pt-2.5 pb-6 space-y-2.5">
+      {/* 1. 컴팩트 상단 1줄 헤더 + 슬림 진도바 */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
-              onClick={() => setHideExplanationFirst((v) => !v)}
-              title="채점 후 해설을 먼저 가려두고 스스로 조문을 떠올려 보는 인출 연습 모드"
+              onClick={onExit}
+              aria-label="4급TEST 홈으로 돌아가기"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-btn border border-gray-200 bg-white text-gray-600 hover:text-gray-900 shrink-0"
+            >
+              <ArrowLeft size={15} />
+            </button>
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-bold text-gray-900 truncate">{title}</h2>
+              <p className="text-[11px] text-gray-500 tabular-nums">
+                풀이 {answeredCount}/{questions.length}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isMock && !mockSubmitted ? (
+              <Badge variant={remainingSec <= 300 ? 'error' : 'primary'}>
+                <Clock size={12} aria-hidden="true" />
+                {formatTimer(remainingSec)}
+              </Badge>
+            ) : (
+              <span className="hidden min-[380px]:inline text-[11px] text-gray-500 tabular-nums">
+                {formatTimer(elapsedSec)}
+              </span>
+            )}
+
+            {/* 학습 모드: 1탭 즉시채점 토글 */}
+            {!isMock && (
+              <button
+                type="button"
+                onClick={toggleInstantGrade}
+                title="켜면 선지를 1번 누르는 즉시 채점합니다"
+                className={clsx(
+                  'inline-flex items-center gap-1 h-7 px-2 rounded-btn border text-[11px] font-semibold transition-colors',
+                  instantGrade
+                    ? 'bg-primary-light border-primary-500/50 text-primary-700'
+                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                )}
+              >
+                <Zap size={12} className={instantGrade ? 'fill-current' : ''} aria-hidden="true" />
+                <span className="hidden min-[380px]:inline">1탭</span>
+              </button>
+            )}
+
+            {/* 학습 모드: 인출 연습 토글 */}
+            {!isMock && (
+              <button
+                type="button"
+                onClick={() => setHideExplanationFirst((v) => !v)}
+                title="채점 후 해설을 먼저 가려두는 인출 연습"
+                aria-label="인출 연습 토글"
+                className={clsx(
+                  'inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:px-2 sm:gap-1 rounded-btn border text-[11px] font-semibold transition-colors',
+                  hideExplanationFirst
+                    ? 'bg-primary-light border-primary-500/50 text-primary-700'
+                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                )}
+              >
+                {hideExplanationFirst ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span className="hidden sm:inline">인출</span>
+              </button>
+            )}
+
+            {/* 문항 번호표 토글 */}
+            <button
+              type="button"
+              onClick={() => setShowNavGrid((v) => !v)}
               className={clsx(
-                'inline-flex items-center gap-1 h-8 px-2.5 rounded-btn border text-xs font-medium transition-colors',
-                hideExplanationFirst
-                  ? 'bg-primary-light border-primary-500/40 text-primary-700'
-                  : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                'inline-flex items-center gap-1 h-7 px-2 rounded-btn border text-[11px] font-bold tabular-nums transition-colors',
+                showNavGrid
+                  ? 'bg-primary-light border-primary-500/50 text-primary-700'
+                  : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
               )}
             >
-              {hideExplanationFirst ? <EyeOff size={14} /> : <Eye size={14} />}
-              <span className="hidden sm:inline">인출 연습</span>
+              <Grid2x2 size={13} aria-hidden="true" />
+              {index + 1}/{questions.length}
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowNavGrid((v) => !v)}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-btn border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            <Grid2x2 size={14} aria-hidden="true" />
-            {index + 1} / {questions.length}
-          </button>
-        </div>
-      </div>
-
-      {/* 타이틀 + 진도 바 */}
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-gray-900 truncate">{title}</h2>
-            {subtitle && <p className="text-xs text-gray-500 truncate">{subtitle}</p>}
           </div>
-          <span className="text-xs font-medium text-gray-600 shrink-0 tabular-nums">
-            풀이 {answeredCount}/{questions.length}
-          </span>
         </div>
-        <div className="h-1.5 rounded-full bg-gray-200 overflow-hidden">
+
+        <div className="h-1 rounded-full bg-gray-200 overflow-hidden">
           <div
             className="h-full rounded-full bg-primary-600 transition-all duration-200"
             style={{ width: `${progressPct}%` }}
@@ -684,18 +761,14 @@ export function Exam4QuizRunner({
 
       {/* 문항 번호 점프 그리드 */}
       {showNavGrid && (
-        <Card padding="sm" className="bg-surface-soft">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-gray-700">문항 바로 이동</p>
-            <button
-              type="button"
-              onClick={() => setShowNavGrid(false)}
-              className="text-xs text-gray-500 hover:text-gray-800"
-            >
-              닫기
+        <div className="rounded-card border border-gray-200 bg-white p-3 space-y-2 shadow-card">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-gray-800">문항 바로 이동</span>
+            <button type="button" onClick={() => setShowNavGrid(false)} className="text-gray-400 hover:text-gray-700">
+              <X size={14} />
             </button>
           </div>
-          <div className="grid grid-cols-8 sm:grid-cols-10 gap-1.5 max-h-48 overflow-y-auto">
+          <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 max-h-44 overflow-y-auto">
             {questions.map((q, idx) => {
               const att = attempts[q.id]
               const mockP = mockChoices[q.id]
@@ -709,7 +782,7 @@ export function Exam4QuizRunner({
                     setShowNavGrid(false)
                   }}
                   className={clsx(
-                    'h-8 rounded-btn text-xs font-semibold border transition-colors tabular-nums',
+                    'h-7 rounded-[6px] text-xs font-semibold border transition-colors tabular-nums',
                     active && 'ring-2 ring-primary-600 ring-offset-1',
                     att
                       ? att.isCorrect
@@ -725,18 +798,17 @@ export function Exam4QuizRunner({
               )
             })}
           </div>
-        </Card>
+        </div>
       )}
 
-      {/* 문항 카드 */}
-      <Card padding="lg" className="space-y-5">
-        {/* 문항 메타 헤더 */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
+      {/* 2. 컴팩트 문항 카드 */}
+      <div className="rounded-card border border-gray-200 bg-white p-3.5 sm:p-5 space-y-3">
+        {/* 메타 헤더 */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 flex-wrap min-w-0">
             <Badge variant="primary">
-              {current.exam_year} · {current.subject_name}
+              {current.subject_name} #{current.question_num}
             </Badge>
-            <Badge variant="default">원문항 #{current.question_num}</Badge>
             {currentProgress && currentProgress.attempts > 0 && (
               <Badge variant={currentProgress.box >= 4 ? 'success' : 'info'}>
                 {LEITNER_BOX_LABELS[currentProgress.box] ?? `${currentProgress.box}단계`}
@@ -744,14 +816,14 @@ export function Exam4QuizRunner({
             )}
             {currentProgress?.overconfident_wrong && (
               <Badge variant="error">
-                <AlertTriangle size={11} aria-hidden="true" />
-                과신 오답 주의
+                <AlertTriangle size={10} aria-hidden="true" />
+                과신
               </Badge>
             )}
             {currentProgress && currentProgress.wrong_count >= 2 && currentProgress.box < 4 && (
               <Badge variant="amber">
-                <Flame size={11} aria-hidden="true" />
-                취약 ({currentProgress.wrong_count}회 오답)
+                <Flame size={10} aria-hidden="true" />
+                {currentProgress.wrong_count}회 오답
               </Badge>
             )}
           </div>
@@ -759,27 +831,27 @@ export function Exam4QuizRunner({
           <button
             type="button"
             onClick={handleToggleBookmark}
-            aria-label={isBookmarked ? '북마크 해제' : '북마크 추가'}
+            aria-label={isBookmarked ? '별표 해제' : '별표 추가'}
             className={clsx(
-              'inline-flex items-center gap-1 h-8 px-2.5 rounded-btn border text-xs font-medium transition-colors',
+              'inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:px-2 sm:gap-1 rounded-btn border text-xs font-medium shrink-0 transition-colors',
               isBookmarked
                 ? 'bg-accent-amber-light border-accent-amber/40 text-accent-amber-ink'
-                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'
             )}
           >
-            <Bookmark size={14} className={isBookmarked ? 'fill-current' : ''} aria-hidden="true" />
-            {isBookmarked ? '별표됨' : '별표'}
+            <Bookmark size={13} className={isBookmarked ? 'fill-current' : ''} aria-hidden="true" />
+            <span className="hidden sm:inline">{isBookmarked ? '별표됨' : '별표'}</span>
           </button>
         </div>
 
         {/* 문제 본문 */}
-        <div className="text-[15px] sm:text-base font-semibold text-gray-900 leading-relaxed whitespace-pre-wrap break-keep">
+        <div className="text-[15px] sm:text-base font-semibold text-gray-900 leading-snug whitespace-pre-wrap break-keep">
           <span className="text-primary-700 mr-1.5">Q{index + 1}.</span>
           {current.question}
         </div>
 
         {/* 4지 선지 */}
-        <div className="space-y-2.5" role="radiogroup" aria-label="정답 선택">
+        <div className="space-y-2" role="radiogroup" aria-label="정답 선택">
           {CHOICE_KEYS.map((key, i) => {
             const text =
               key === 'a'
@@ -811,7 +883,7 @@ export function Exam4QuizRunner({
                 key={key}
                 onContextMenu={(e) => toggleEliminate(key, e)}
                 className={clsx(
-                  'group relative flex items-start gap-3 p-3.5 sm:p-4 rounded-card border transition-all cursor-pointer select-none',
+                  'group relative flex items-start gap-2.5 p-2.5 sm:p-3 rounded-card border transition-all cursor-pointer select-none',
                   styleClass
                 )}
                 onClick={() => handleSelectChoice(key)}
@@ -838,9 +910,9 @@ export function Exam4QuizRunner({
                   )}
                 >
                   {isGraded && isCorrectAnswer ? (
-                    <Check size={14} />
+                    <Check size={13} />
                   ) : isGraded && isSelected && !isCorrectAnswer ? (
-                    <X size={14} />
+                    <X size={13} />
                   ) : (
                     i + 1
                   )}
@@ -848,7 +920,7 @@ export function Exam4QuizRunner({
 
                 <span
                   className={clsx(
-                    'flex-1 text-sm sm:text-[15px] leading-relaxed break-keep',
+                    'flex-1 text-sm leading-snug break-keep pt-0.5',
                     !isGraded && isCrossedOut && 'line-through text-gray-400'
                   )}
                 >
@@ -862,13 +934,13 @@ export function Exam4QuizRunner({
                     title={isCrossedOut ? '소거 취소' : '오답 소거(줄 긋기)'}
                     aria-label={isCrossedOut ? `${i + 1}번 소거 취소` : `${i + 1}번 오답 소거`}
                     className={clsx(
-                      'shrink-0 w-7 h-7 rounded-btn flex items-center justify-center text-xs transition-colors',
+                      'shrink-0 w-6 h-6 rounded-btn flex items-center justify-center transition-colors',
                       isCrossedOut
                         ? 'bg-gray-200 text-gray-700'
-                        : 'text-gray-400 opacity-60 hover:opacity-100 hover:bg-gray-100'
+                        : 'text-gray-400 opacity-55 hover:opacity-100 hover:bg-gray-100'
                     )}
                   >
-                    <X size={14} />
+                    <X size={13} />
                   </button>
                 )}
               </div>
@@ -876,56 +948,11 @@ export function Exam4QuizRunner({
           })}
         </div>
 
-        {/* 메타인지 확신도(CBM) 선택 + 채점 버튼 */}
-        {!isGraded && (
-          <div className="pt-2 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-semibold text-gray-600 mr-1">확신도</span>
-              {(['sure', 'unsure', 'guess'] as ConfidenceLevel[]).map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => handleChangeConfidence(lvl)}
-                  title={CONFIDENCE_META[lvl].hint}
-                  className={clsx(
-                    'h-8 px-3 rounded-full text-xs font-semibold border transition-colors',
-                    confidence === lvl
-                      ? lvl === 'sure'
-                        ? 'bg-status-success-light border-status-success/50 text-status-success-ink'
-                        : lvl === 'unsure'
-                          ? 'bg-accent-amber-light border-accent-amber/50 text-accent-amber-ink'
-                          : 'bg-status-error-light border-status-error/50 text-status-error-ink'
-                      : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-                  )}
-                >
-                  {CONFIDENCE_META[lvl].label}
-                </button>
-              ))}
-              <span className="hidden md:inline text-[11px] text-gray-500 ml-1">
-                · {CONFIDENCE_META[confidence].hint}
-              </span>
-            </div>
-
-            {!isMock && (
-              <Button
-                variant="primary"
-                size="md"
-                disabled={!selectedChoice}
-                loading={submitting}
-                onClick={handleGradeSingle}
-                className="w-full sm:w-auto shrink-0"
-              >
-                정답 확인
-              </Button>
-            )}
-          </div>
-        )}
-
         {/* 채점 피드백 배너 */}
         {isGraded && currentAttempt && (
           <div
             className={clsx(
-              'rounded-card p-3.5 border flex items-start gap-2.5',
+              'rounded-card px-3 py-2.5 border flex items-start gap-2',
               currentAttempt.isCorrect
                 ? currentAttempt.confidence === 'guess'
                   ? 'bg-accent-amber-light border-accent-amber/40 text-accent-amber-ink'
@@ -934,47 +961,43 @@ export function Exam4QuizRunner({
             )}
           >
             {currentAttempt.isCorrect ? (
-              <CheckCircle2 size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
             ) : (
-              <XCircle size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <XCircle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
             )}
-            <div className="text-sm leading-relaxed">
+            <div className="text-xs leading-relaxed">
               <p className="font-bold">
                 {currentAttempt.isCorrect
                   ? currentAttempt.confidence === 'guess'
-                    ? `정답 (${CHOICE_LABELS[current.correct]}) — 찍어서 맞힌 문항입니다`
-                    : `정답입니다! (${CHOICE_LABELS[current.correct]})`
+                    ? `정답 (${CHOICE_LABELS[current.correct]}) · 찍은 문항 (내일 재복습)`
+                    : `정답! (${CHOICE_LABELS[current.correct]})`
                   : currentAttempt.confidence === 'sure'
-                    ? `과신 오답 주의! 정답은 ${CHOICE_LABELS[current.correct]}입니다`
-                    : `오답입니다. 정답은 ${CHOICE_LABELS[current.correct]}입니다`}
+                    ? `과신 오답! 정답은 ${CHOICE_LABELS[current.correct]}`
+                    : `오답 · 정답은 ${CHOICE_LABELS[current.correct]}`}
               </p>
-              <p className="text-xs opacity-90 mt-0.5">
+              <p className="opacity-85">
                 {currentAttempt.isCorrect
-                  ? currentAttempt.confidence === 'guess'
-                    ? '운 좋게 맞힌 착각을 막기 위해 1일 후 복습 큐에 등록되었습니다.'
-                    : currentAttempt.intervalDays
-                      ? `간격반복 ${currentAttempt.box ?? 1}단계 · 다음 복습 예정: ${currentAttempt.intervalDays}일 후`
-                      : '학습 기록이 계정에 저장되었습니다.'
-                  : currentAttempt.confidence === 'sure'
-                    ? '확신했지만 틀린 오개념 문항입니다. 아래 오답 원인을 체크하고 오늘 바로 재복습하세요.'
-                    : '오늘 즉시 복습(0단계) 큐에 자동 등록되었습니다.'}
+                  ? currentAttempt.intervalDays
+                    ? `${currentAttempt.box ?? 1}단계 · ${currentAttempt.intervalDays}일 후 재출제`
+                    : '계정에 기록되었습니다.'
+                  : '오늘 즉시 복습 큐(0단계)에 등록되었습니다.'}
               </p>
             </div>
           </div>
         )}
 
-        {/* 인출 연습: 해설 펼치기 버튼 */}
+        {/* 인출 연습: 해설 펼치기 */}
         {isGraded && !shouldShowExplanation && (
-          <div className="rounded-card border border-dashed border-primary-500/40 bg-primary-50/50 p-4 text-center">
-            <p className="text-sm font-medium text-gray-800">
-              해설을 보기 전에 <strong>핵심 조문과 정답 근거</strong>를 머릿속으로 먼저 떠올려 보세요.
+          <div className="rounded-card border border-dashed border-primary-500/40 bg-primary-50/50 p-3 text-center">
+            <p className="text-xs font-medium text-gray-700">
+              해설을 보기 전에 <strong>핵심 조문</strong>을 먼저 떠올려 보세요.
             </p>
             <Button
               variant="secondary"
               size="sm"
-              className="mt-3"
+              className="mt-2 h-7 text-xs"
               onClick={() => setRevealedIds((prev) => new Set(prev).add(current.id))}
-              icon={<Eye size={14} />}
+              icon={<Eye size={13} />}
             >
               해설 펼치기
             </Button>
@@ -983,112 +1006,114 @@ export function Exam4QuizRunner({
 
         {/* 구조화된 해설 섹션 */}
         {shouldShowExplanation && parsedExplanation && (
-          <div className="rounded-card border border-gray-200 bg-surface-soft p-4 sm:p-5 space-y-3.5">
+          <div className="rounded-card border border-gray-200 bg-surface-soft p-3 sm:p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h3 className="text-sm font-bold text-gray-900">해설 및 법령 근거</h3>
+              <span className="text-xs font-bold text-gray-900">해설 및 근거</span>
               {current.law_url && (
                 <a
                   href={current.law_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:underline"
                 >
-                  국가법령정보센터 원문
-                  <ExternalLink size={12} aria-hidden="true" />
+                  법령 원문
+                  <ExternalLink size={11} aria-hidden="true" />
                 </a>
               )}
             </div>
 
             {parsedExplanation.lawRef && (
-              <div className="text-xs font-semibold text-primary-700 bg-primary-light px-3 py-1.5 rounded-btn inline-block">
-                근거: {parsedExplanation.lawRef}
+              <div className="text-[11px] font-semibold text-primary-700 bg-primary-light px-2.5 py-1 rounded-btn inline-block">
+                {parsedExplanation.lawRef}
               </div>
             )}
 
             {parsedExplanation.correctReason && (
-              <div className="rounded-btn bg-white border border-gray-200 p-3.5">
-                <p className="text-xs font-bold text-status-success-ink mb-1">정답 이유</p>
-                <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
+              <div className="rounded-btn bg-white border border-gray-200 p-2.5">
+                <p className="text-[11px] font-bold text-status-success-ink mb-0.5">정답 이유</p>
+                <p className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
                   {parsedExplanation.correctReason}
                 </p>
               </div>
             )}
 
             {parsedExplanation.wrongAnalysis && (
-              <div className="rounded-btn bg-white border border-gray-200 p-3.5">
-                <p className="text-xs font-bold text-gray-700 mb-1">오답 선지 분석</p>
-                <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+              <div className="rounded-btn bg-white border border-gray-200 p-2.5">
+                <p className="text-[11px] font-bold text-gray-600 mb-0.5">오답 분석</p>
+                <p className="text-xs sm:text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
                   {parsedExplanation.wrongAnalysis}
                 </p>
               </div>
             )}
 
             {parsedExplanation.rawFallback && (
-              <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
+              <p className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
                 {parsedExplanation.rawFallback}
               </p>
             )}
 
             {parsedExplanation.statuteText && (
-              <div className="border-t border-gray-200 pt-2.5">
+              <div className="border-t border-gray-200 pt-2">
                 <button
                   type="button"
                   onClick={() => setStatuteOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-gray-700 hover:text-primary-700"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-gray-600 hover:text-primary-700"
                 >
-                  {statuteOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  관련 조문 원문 {statuteOpen ? '접기' : '펼쳐보기'}
+                  {statuteOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  관련 조문 원문 {statuteOpen ? '접기' : '보기'}
                 </button>
                 {statuteOpen && (
-                  <pre className="mt-2 p-3 rounded-btn bg-white border border-gray-200 text-xs text-gray-700 leading-relaxed whitespace-pre-wrap font-sans">
+                  <pre className="mt-1.5 p-2.5 rounded-btn bg-white border border-gray-200 text-xs text-gray-700 leading-relaxed whitespace-pre-wrap font-sans">
                     {parsedExplanation.statuteText}
                   </pre>
                 )}
               </div>
             )}
 
-            {/* 오답 원인 태그 + 내 한줄 오답 메모 */}
-            <div className="border-t border-gray-200 pt-3.5 space-y-3">
+            {/* 오답 원인 1탭 태그 + 접이식 한줄 메모 */}
+            <div className="border-t border-gray-200 pt-2.5 space-y-2">
               {currentAttempt && !currentAttempt.isCorrect && (
-                <div>
-                  <p className="text-xs font-semibold text-gray-700 mb-1.5">
-                    왜 틀렸나요? (오답 원인 1탭 기록)
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(Object.keys(WRONG_REASON_META) as WrongReason[]).map((reason) => {
-                      const active = currentProgress?.wrong_reason === reason
-                      return (
-                        <button
-                          key={reason}
-                          type="button"
-                          onClick={() => handleSetWrongReason(reason)}
-                          title={WRONG_REASON_META[reason].desc}
-                          className={clsx(
-                            'h-7 px-2.5 rounded-full text-xs font-medium border transition-colors',
-                            active
-                              ? 'bg-primary-600 border-primary-600 text-white'
-                              : 'bg-white border-gray-200 text-gray-700 hover:border-primary-500'
-                          )}
-                        >
-                          {WRONG_REASON_META[reason].label}
-                        </button>
-                      )
-                    })}
-                  </div>
+                <div className="flex items-center gap-1 flex-wrap">
+                  <span className="text-[11px] font-semibold text-gray-500 mr-1">오답 원인</span>
+                  {(Object.keys(WRONG_REASON_META) as WrongReason[]).map((reason) => {
+                    const active = currentProgress?.wrong_reason === reason
+                    return (
+                      <button
+                        key={reason}
+                        type="button"
+                        onClick={() => handleSetWrongReason(reason)}
+                        title={WRONG_REASON_META[reason].desc}
+                        className={clsx(
+                          'h-6 px-2 rounded-full text-[11px] font-semibold border transition-colors',
+                          active
+                            ? 'bg-primary-600 border-primary-600 text-white'
+                            : 'bg-white border-gray-200 text-gray-600 hover:border-primary-500'
+                        )}
+                      >
+                        {WRONG_REASON_META[reason].label}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
 
-              <div>
-                <label htmlFor="exam4-note" className="block text-xs font-semibold text-gray-700 mb-1">
-                  내 한줄 정리 메모 (다음 복습 때 함께 보입니다)
-                </label>
-                <div className="flex gap-2">
+              {!noteOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setNoteOpen(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 hover:text-primary-700"
+                >
+                  <PenLine size={12} aria-hidden="true" />
+                  한줄 메모 추가
+                </button>
+              ) : (
+                <div className="flex gap-1.5">
                   <input
                     id="exam4-note"
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value.slice(0, 400))}
-                    placeholder="예: 경미한 사항은 대통령령 X → 농림축산식품부령!"
-                    className="flex-1 min-w-0 h-9 px-3 rounded-btn border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-600"
+                    placeholder="핵심 조문·함정 한 줄 메모..."
+                    className="flex-1 min-w-0 h-8 px-2.5 rounded-btn border border-gray-200 bg-white text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-600"
                   />
                   <Button
                     type="button"
@@ -1096,54 +1121,145 @@ export function Exam4QuizRunner({
                     size="sm"
                     loading={noteSaving}
                     onClick={handleSaveNote}
-                    icon={noteSavedTick ? <Check size={14} /> : <Save size={14} />}
-                    className="shrink-0 h-9"
+                    icon={noteSavedTick ? <Check size={13} /> : <Save size={13} />}
+                    className="shrink-0 h-8 text-xs px-2.5"
                   >
                     {noteSavedTick ? '저장됨' : '저장'}
                   </Button>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
-      </Card>
+      </div>
 
-      {/* 하단 네비게이션 바 (모바일 엄지 최적화 + 데스크톱 정돈) */}
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <Button variant="secondary" size="md" disabled={index === 0} onClick={goPrev} icon={<ArrowLeft size={16} />}>
-          이전
-        </Button>
+      {/* 3. 하단 고정 엄지 액션 바 (스크롤 없이 확신도·채점·다음·미풀이 점프 즉시 조작) */}
+      <div className="sticky bottom-[calc(58px+env(safe-area-inset-bottom))] md:bottom-2 z-20 rounded-card border border-gray-200 bg-white/95 backdrop-blur px-2.5 py-2 shadow-card-hover">
+        <div className="flex items-center justify-between gap-2">
+          {/* 이전 */}
+          <button
+            type="button"
+            disabled={index === 0}
+            onClick={goPrev}
+            aria-label="이전 문항"
+            className="inline-flex items-center justify-center gap-1 h-9 px-2.5 rounded-btn border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+          >
+            <ArrowLeft size={15} />
+            <span className="hidden sm:inline">이전</span>
+          </button>
 
-        <span className="hidden sm:inline text-xs text-gray-500">
-          단축키: 1~4 선택 · Enter {isGraded ? '다음' : '확인'} · B 별표 · 우클릭 소거
-        </span>
+          {/* 중앙: 학습 모드(채점 전)는 확신도 3버튼, CBT는 미풀이 점프, 채점 후에는 성적표/단축키 */}
+          {!isGraded && !isMock ? (
+            <div className="flex items-center gap-1">
+              {(['sure', 'unsure', 'guess'] as ConfidenceLevel[]).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => handleChangeConfidence(lvl)}
+                  title={CONFIDENCE_META[lvl].hint}
+                  className={clsx(
+                    'h-7 px-2 sm:px-2.5 rounded-full text-[11px] font-semibold border transition-colors shrink-0',
+                    confidence === lvl
+                      ? lvl === 'sure'
+                        ? 'bg-status-success-light border-status-success/50 text-status-success-ink'
+                        : lvl === 'unsure'
+                          ? 'bg-accent-amber-light border-accent-amber/50 text-accent-amber-ink'
+                          : 'bg-status-error-light border-status-error/50 text-status-error-ink'
+                      : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'
+                  )}
+                >
+                  {CONFIDENCE_META[lvl].shortLabel}
+                </button>
+              ))}
+            </div>
+          ) : !isGraded && isMock ? (
+            unansweredCount > 0 ? (
+              <button
+                type="button"
+                onClick={jumpNextUnanswered}
+                title="다음 미풀이 문항으로 바로 이동"
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-full border border-primary-500/40 bg-primary-50 text-xs font-semibold text-primary-700 hover:bg-primary-light shrink-0 tabular-nums"
+              >
+                <SkipForward size={12} aria-hidden="true" />
+                미풀이 {unansweredCount}
+              </button>
+            ) : (
+              <span className="text-xs font-semibold text-status-success-ink">전 문항 응답 완료</span>
+            )
+          ) : isMock ? (
+            <button
+              type="button"
+              onClick={() => setFinished(true)}
+              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-btn border border-gray-200 bg-surface-soft text-xs font-semibold text-gray-700 hover:bg-gray-100"
+            >
+              <BarChart3 size={13} aria-hidden="true" />
+              성적표
+            </button>
+          ) : (
+            <span className="hidden sm:inline text-[11px] text-gray-400">
+              Enter 다음 · 1~4 선택 · B 별표
+            </span>
+          )}
 
-        {isMock && !mockSubmitted ? (
-          index === questions.length - 1 ? (
-            <Button variant="primary" size="md" loading={submitting} onClick={handleSubmitMock}>
-              모의고사 제출 ({answeredCount}/{questions.length})
+          {/* 우측 주 액션 버튼 */}
+          {!isMock && !isGraded ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!selectedChoice}
+              loading={submitting}
+              onClick={handleGradeSingle}
+              className="h-9 px-3.5 text-xs shrink-0"
+            >
+              정답 확인
+            </Button>
+          ) : isMock && !mockSubmitted ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {index < questions.length - 1 ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleSubmitMock}
+                    className="inline-flex items-center gap-1 h-9 px-2.5 rounded-btn border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:text-primary-700 hover:border-primary-500"
+                  >
+                    <Send size={13} aria-hidden="true" />
+                    <span>제출</span>
+                  </button>
+                  <Button variant="primary" size="sm" onClick={goNext} className="h-9 px-3.5 text-xs">
+                    다음
+                    <ArrowRight size={14} />
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={submitting}
+                  onClick={handleSubmitMock}
+                  icon={<Send size={13} />}
+                  className="h-9 px-3.5 text-xs"
+                >
+                  제출 ({answeredCount}/{questions.length})
+                </Button>
+              )}
+            </div>
+          ) : index === questions.length - 1 ? (
+            <Button variant="primary" size="sm" onClick={handleFinishStudy} className="h-9 px-3.5 text-xs shrink-0">
+              결과 보기
             </Button>
           ) : (
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="md" loading={submitting} onClick={handleSubmitMock}>
-                즉시 제출
-              </Button>
-              <Button variant="primary" size="md" onClick={goNext}>
-                다음
-                <ArrowRight size={16} />
-              </Button>
-            </div>
-          )
-        ) : index === questions.length - 1 ? (
-          <Button variant="primary" size="md" onClick={handleFinishStudy}>
-            학습 완료 · 결과 보기
-          </Button>
-        ) : (
-          <Button variant={isGraded ? 'primary' : 'secondary'} size="md" onClick={goNext}>
-            다음 문항
-            <ArrowRight size={16} />
-          </Button>
-        )}
+            <Button
+              variant={isGraded ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={goNext}
+              className="h-9 px-3.5 text-xs shrink-0"
+            >
+              다음
+              <ArrowRight size={14} />
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   )

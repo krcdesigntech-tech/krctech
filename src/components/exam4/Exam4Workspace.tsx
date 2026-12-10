@@ -1,29 +1,39 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Bookmark,
-  BookOpen,
   Brain,
+  Briefcase,
+  Building2,
+  Calculator,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   Flame,
   HelpCircle,
+  History,
+  Landmark,
   Layers,
+  ListOrdered,
+  Network,
   Play,
   RotateCcw,
   Search,
+  ShieldCheck,
   Shuffle,
   Sparkles,
+  Sprout,
   Target,
   Trash2,
   Trophy,
+  Users,
   X,
+  type LucideIcon,
 } from 'lucide-react'
 import { clsx } from 'clsx'
-import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Exam4QuizRunner } from './Exam4QuizRunner'
@@ -38,7 +48,6 @@ import {
 } from '@/lib/exam4/scheduler'
 import {
   EXAM4_SUBJECTS,
-  WRONG_REASON_META,
   type Exam4Progress,
   type Exam4Question,
   type Exam4Session,
@@ -69,7 +78,18 @@ const MODE_LABELS: Record<StudyMode, string> = {
   wrong: '오답 정복',
   bookmark: '별표·메모',
   interleaved: '교차 학습',
-  mock: '실전 모의고사',
+  mock: '실전 CBT',
+}
+
+const SUBJECT_ICONS: Record<string, LucideIcon> = {
+  nongchon: Landmark,
+  gongun: Building2,
+  gongsa: Sprout,
+  jikje: Network,
+  chwip: Briefcase,
+  insa: Users,
+  haengdong: ShieldCheck,
+  hoegye: Calculator,
 }
 
 export function Exam4Workspace({
@@ -89,10 +109,13 @@ export function Exam4Workspace({
   const [sessions, setSessions] = useState<Exam4Session[]>(initialSessions)
 
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuiz | null>(null)
-  const [selectedSubject, setSelectedSubject] = useState<string | null>(null)
+  const [expandedSubject, setExpandedSubject] = useState<string | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [showGuide, setShowGuide] = useState(false)
+  const [showAllSessions, setShowAllSessions] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const questions = useMemo(() => questionsByYear[year] ?? [], [questionsByYear, year])
   const progressMap = useMemo(() => progressByYear[year] ?? new Map<string, Exam4Progress>(), [progressByYear, year])
@@ -101,7 +124,7 @@ export function Exam4Workspace({
     async (target: ExamYear) => {
       if (target === year) return
       setYear(target)
-      setSelectedSubject(null)
+      setExpandedSubject(null)
       if (questionsByYear[target]) return
       setLoadingYear(true)
       try {
@@ -153,7 +176,6 @@ export function Exam4Workspace({
     let guessCorrectCount = 0
     let bookmarkedCount = 0
     let memoCount = 0
-    const reasonCounts: Record<string, number> = {}
 
     const subjectStats = new Map<
       string,
@@ -194,7 +216,6 @@ export function Exam4Workspace({
       if (!p) continue
       if (p.bookmarked) bookmarkedCount++
       if (p.note && p.note.trim()) memoCount++
-      if (p.wrong_reason) reasonCounts[p.wrong_reason] = (reasonCounts[p.wrong_reason] ?? 0) + 1
 
       if (p.attempts > 0) {
         solved++
@@ -220,7 +241,6 @@ export function Exam4Workspace({
     }
 
     const subjectsArr = Array.from(subjectStats.values())
-    // 풀이한 과목 중 정답률이 가장 낮고 80% 미만인 과목을 취약 과목으로 표시
     const weakest = subjectsArr
       .filter((s) => s.attempts >= 5 && s.correct / s.attempts < 0.8)
       .sort((a, b) => a.correct / a.attempts - b.correct / b.attempts)[0]
@@ -245,7 +265,6 @@ export function Exam4Workspace({
       guessCorrectCount,
       bookmarkedCount,
       memoCount,
-      reasonCounts,
       subjects: subjectsArr,
       weakestSubjectId: weakest?.id ?? null,
       activity,
@@ -265,21 +284,18 @@ export function Exam4Workspace({
   }, [questions, searchQuery])
 
   // 학습 시작 헬퍼
-  const startQuiz = useCallback(
-    (opts: Omit<ActiveQuiz, 'key'>) => {
-      if (opts.questions.length === 0) return
-      setActiveQuiz({ ...opts, key: Date.now() })
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    },
-    []
-  )
+  const startQuiz = useCallback((opts: Omit<ActiveQuiz, 'key'>) => {
+    if (opts.questions.length === 0) return
+    setActiveQuiz({ ...opts, key: Date.now() })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
 
   const handleStartSmartReview = useCallback(
     (limit = 20) => {
       const deck = buildSmartReviewQueue(questions, progressMap, limit)
       startQuiz({
-        title: `${year}년 오늘의 스마트 복습`,
-        subtitle: '과신 오답 → 취약 문항 → 망각 시점 복습 → 신규 교차 출제',
+        title: `${year} 스마트 복습`,
+        subtitle: '과신 오답 → 취약·복습 예정 → 신규 교차 출제',
         mode: 'smart_review',
         subjectId: null,
         questions: deck,
@@ -292,8 +308,8 @@ export function Exam4Workspace({
     (limit = 24) => {
       const deck = buildInterleavedDeck(questions, progressMap, limit)
       startQuiz({
-        title: `${year}년 전 과목 교차 학습`,
-        subtitle: '8개 과목을 번갈아 출제해 유사 법령·규정 구별력을 높입니다',
+        title: `${year} 8과목 교차 학습`,
+        subtitle: '유사 법령·규정을 섞어 구별력 강화',
         mode: 'interleaved',
         subjectId: null,
         questions: deck,
@@ -303,11 +319,11 @@ export function Exam4Workspace({
   )
 
   const handleStartMock = useCallback(
-    (count: 20 | 40) => {
+    (count: 20 | 50) => {
       const deck = buildMockExamDeck(questions, count)
       startQuiz({
-        title: `${year}년 실전 모의고사 (${count}문항)`,
-        subtitle: `제한 시간 ${count}분 · 과목별 문항 비율 반영 · 제출 후 과목별 성적표 제공`,
+        title: `${year} 실전 CBT (${count}문항)`,
+        subtitle: `제한 ${count}분 · 과목별 비율 반영`,
         mode: 'mock',
         subjectId: null,
         questions: deck,
@@ -328,14 +344,14 @@ export function Exam4Workspace({
         return p.last_correct === false || p.box === 0 || p.wrong_count > 0
       })
       const titles = {
-        all: `${year}년 오답노트 집중 정복`,
-        overconfident: `${year}년 과신 오답 집중 교정`,
-        leech: `${year}년 취약 문항(2회+ 오답) 집중 정복`,
-        guess: `${year}년 찍어서 맞힌 문항 재확인`,
+        all: `${year} 오답노트`,
+        overconfident: `${year} 과신 오답 교정`,
+        leech: `${year} 취약 문항 정복`,
+        guess: `${year} 찍은 문항 재확인`,
       }
       startQuiz({
         title: titles[filter],
-        subtitle: `총 ${filtered.length}문항 · 오답 원인을 점검하며 개념을 확정하세요`,
+        subtitle: `${filtered.length}문항 집중 교정`,
         mode: 'wrong',
         subjectId: null,
         questions: filtered,
@@ -350,8 +366,8 @@ export function Exam4Workspace({
       return !!p && (p.bookmarked || (p.note && p.note.trim().length > 0))
     })
     startQuiz({
-      title: `${year}년 별표 · 내 메모 모음`,
-      subtitle: `별표하거나 한줄 메모를 남긴 ${filtered.length}문항`,
+      title: `${year} 별표 · 내 메모`,
+      subtitle: `${filtered.length}문항 회독`,
       mode: 'bookmark',
       subjectId: null,
       questions: filtered,
@@ -363,7 +379,7 @@ export function Exam4Workspace({
       const subj = EXAM4_SUBJECTS.find((s) => s.id === subjectId)
       const list = questions.filter((q) => q.subject_id === subjectId)
       let deck: Exam4Question[] = list
-      let subLabel = '전체 순차 풀이'
+      let subLabel = '순차 풀이'
 
       if (strategy === 'unseen_first') {
         const dueOrWrong = list.filter((q) => {
@@ -376,20 +392,20 @@ export function Exam4Workspace({
         })
         const rest = list.filter((q) => !dueOrWrong.includes(q) && !unseen.includes(q))
         deck = [...dueOrWrong, ...unseen, ...rest]
-        subLabel = '복습·미풀이 우선 순서'
+        subLabel = '복습·미풀이 우선'
       } else if (strategy === 'random20') {
         deck = shuffleWith(list).slice(0, 20)
-        subLabel = `랜덤 ${deck.length}문항 집중`
+        subLabel = `랜덤 ${deck.length}문항`
       } else if (strategy === 'wrong_only') {
         deck = list.filter((q) => {
           const p = progressMap.get(q.id)
           return p && (p.last_correct === false || p.wrong_count > 0)
         })
-        subLabel = '오답 이력 문항만 재도전'
+        subLabel = '오답만 재도전'
       }
 
       startQuiz({
-        title: `${year}년 ${subj?.name ?? subjectId}`,
+        title: `${year} ${subj?.name ?? subjectId}`,
         subtitle: subLabel,
         mode: 'subject',
         subjectId,
@@ -401,7 +417,7 @@ export function Exam4Workspace({
 
   const handleResetSubject = useCallback(
     async (subjectId: string, subjectName: string) => {
-      if (!window.confirm(`${year}년 '${subjectName}' 과목의 내 학습 기록을 초기화할까요?`)) return
+      if (!window.confirm(`${year}년 '${subjectName}' 과목의 학습 기록을 초기화할까요?`)) return
       setResetting(true)
       try {
         const res = await fetch(`/api/exam4/progress?year=${year}&subject=${subjectId}`, {
@@ -440,8 +456,8 @@ export function Exam4Workspace({
         onSessionSaved={handleSessionSaved}
         onRetryWrong={(wrongQs) =>
           startQuiz({
-            title: `${activeQuiz.title} — 오답 재도전`,
-            subtitle: `방금 틀린 ${wrongQs.length}문항을 즉시 인출 복습합니다`,
+            title: `${activeQuiz.title} · 오답 재도전`,
+            subtitle: `${wrongQs.length}문항 즉시 복습`,
             mode: 'wrong',
             subjectId: activeQuiz.subjectId,
             questions: wrongQs,
@@ -452,117 +468,161 @@ export function Exam4Workspace({
     )
   }
 
-  const selectedSubjectStat = selectedSubject
-    ? stats.subjects.find((s) => s.id === selectedSubject) ?? null
-    : null
   const solvedPct = stats.total > 0 ? Math.round((stats.solved / stats.total) * 100) : 0
-  const masteredPct = stats.total > 0 ? Math.round((stats.mastered / stats.total) * 100) : 0
-  const recentMockSessions = sessions.filter((s) => s.mode === 'mock').slice(0, 5)
+  const recentMockSession = sessions.find((s) => s.mode === 'mock')
+  const bookmarkTotal = stats.bookmarkedCount + stats.memoCount
+  const visibleSessions = showAllSessions ? sessions.slice(0, 10) : sessions.slice(0, 3)
 
   return (
-    <div className="max-w-[1060px] mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-6">
-      {/* 상단 연도 전환 + 빠른 검색 + 독학 가이드 */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex items-center p-1 rounded-btn bg-surface-card border border-gray-200 self-start">
+    <div className="max-w-[960px] mx-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3">
+      {/* 1. 상단 1줄 컨트롤 바: 연도 + 검색 + 학습법 */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex items-center p-0.5 rounded-btn bg-white border border-gray-200 shrink-0">
           {([2026, 2025] as ExamYear[]).map((y) => (
             <button
               key={y}
               type="button"
               onClick={() => void handleSwitchYear(y)}
               className={clsx(
-                'h-8 px-3.5 rounded-[6px] text-sm font-semibold transition-colors',
+                'h-7 px-2.5 rounded-[6px] text-xs font-bold transition-colors',
                 year === y
-                  ? 'bg-white text-primary-700 shadow-card'
+                  ? 'bg-primary-600 text-white shadow-sm'
                   : 'text-gray-600 hover:text-gray-900'
               )}
             >
-              {y}년 {y === 2026 ? '(최신)' : ''}
+              {y}년
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-2 flex-1 sm:max-w-[420px]">
-          <div className="relative flex-1">
+        <div className="flex items-center gap-1.5 flex-1 justify-end">
+          {/* 데스크톱 인라인 검색 */}
+          <div className="hidden sm:block relative flex-1 max-w-[300px]">
             <Search
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+              size={14}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
               aria-hidden="true"
             />
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="조문·키워드 검색 (예: 이사회, 강등, 경미한 사항)"
-              className="w-full h-9 pl-9 pr-8 rounded-btn border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-600"
+              placeholder="조문·키워드 검색..."
+              className="w-full h-8 pl-8 pr-7 rounded-btn border border-gray-200 bg-white text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-600"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="검색어 지우기"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             )}
           </div>
+
+          {/* 모바일 검색 토글 아이콘 */}
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => {
+                const next = !v
+                if (next) setTimeout(() => searchInputRef.current?.focus(), 40)
+                else setSearchQuery('')
+                return next
+              })
+            }}
+            aria-label="키워드 검색"
+            className={clsx(
+              'sm:hidden inline-flex items-center justify-center w-8 h-8 rounded-btn border transition-colors',
+              searchOpen || searchQuery
+                ? 'bg-primary-light border-primary-500/40 text-primary-700'
+                : 'bg-white border-gray-200 text-gray-600'
+            )}
+          >
+            <Search size={15} />
+          </button>
+
+          {/* 학습법 아이콘 토글 */}
           <button
             type="button"
             onClick={() => setShowGuide((v) => !v)}
+            aria-label="독학 학습법 안내"
             className={clsx(
-              'inline-flex items-center gap-1 h-9 px-3 rounded-btn border text-xs font-semibold shrink-0 transition-colors',
+              'inline-flex items-center gap-1 h-8 px-2.5 rounded-btn border text-xs font-semibold shrink-0 transition-colors',
               showGuide
                 ? 'bg-primary-light border-primary-500/40 text-primary-700'
-                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                : 'bg-white border-gray-200 text-gray-600 hover:text-gray-900'
             )}
           >
             <HelpCircle size={14} aria-hidden="true" />
-            학습법
+            <span className="hidden min-[380px]:inline">학습법</span>
           </button>
         </div>
       </div>
 
-      {/* 독학 학습법 안내 (접이식) */}
-      {showGuide && (
-        <Card padding="md" className="bg-primary-50/60 border-primary-500/25 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-bold text-primary-700 flex items-center gap-1.5">
-              <Brain size={16} aria-hidden="true" />
-              4급 승진시험 고효율 독학 루틴 (인지과학 기반)
-            </p>
+      {/* 모바일 검색 입력 펼침 */}
+      {searchOpen && (
+        <div className="sm:hidden relative">
+          <Search
+            size={14}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            ref={searchInputRef}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="조문·키워드 검색 (예: 이사회, 강등)"
+            className="w-full h-9 pl-8 pr-8 rounded-btn border border-primary-500/50 bg-white text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-600"
+          />
+          {searchQuery && (
             <button
               type="button"
-              onClick={() => setShowGuide(false)}
-              className="text-xs text-gray-500 hover:text-gray-800"
+              onClick={() => setSearchQuery('')}
+              aria-label="검색어 지우기"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
             >
-              닫기
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 독학 학습법 컴팩트 안내 */}
+      {showGuide && (
+        <div className="rounded-card border border-primary-500/25 bg-primary-50/70 p-3 space-y-2 text-xs text-gray-700">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-primary-700 flex items-center gap-1.5">
+              <Brain size={14} aria-hidden="true" />
+              인지과학 기반 4단계 독학 루틴
+            </span>
+            <button type="button" onClick={() => setShowGuide(false)} className="text-gray-500 hover:text-gray-800">
+              <X size={14} />
             </button>
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs text-gray-700 leading-relaxed">
-            <div className="rounded-btn bg-white border border-gray-200 p-3">
-              <p className="font-bold text-gray-900 mb-1">1. 간격 반복 (1·3·7·14·30일)</p>
-              <p>맞힌 문항은 망각 시점에 맞춰 자동 재출제되고, 틀린 문항은 즉시 0단계 복습 큐로 돌아옵니다.</p>
-            </div>
-            <div className="rounded-btn bg-white border border-gray-200 p-3">
-              <p className="font-bold text-gray-900 mb-1">2. 메타인지 확신도 체크</p>
-              <p>찍어서 맞힌 문항은 내일 재확인하고, 확신했는데 틀린 &lsquo;과신 오답&rsquo;은 최우선 교정 대상으로 표시합니다.</p>
-            </div>
-            <div className="rounded-btn bg-white border border-gray-200 p-3">
-              <p className="font-bold text-gray-900 mb-1">3. 오답 원인 + 한줄 메모</p>
-              <p>단순 재풀이 대신 왜 틀렸는지(개념·함정·수치·실수)를 1탭 기록하고 핵심 조문을 한 줄로 남기세요.</p>
-            </div>
-            <div className="rounded-btn bg-white border border-gray-200 p-3">
-              <p className="font-bold text-gray-900 mb-1">4. 교차 학습 + 실전 CBT</p>
-              <p>과목 1회독 후에는 8과목 교차 학습으로 유사 규정을 구별하고, 40분 모의고사로 실전 감각을 다지세요.</p>
-            </div>
+          <div className="grid sm:grid-cols-2 gap-1.5">
+            <p className="rounded-btn bg-white/90 border border-gray-200/80 px-2.5 py-1.5">
+              <strong className="text-gray-900">1. 간격반복</strong> · 맞히면 1·3·7·14·30일 자동 재출제
+            </p>
+            <p className="rounded-btn bg-white/90 border border-gray-200/80 px-2.5 py-1.5">
+              <strong className="text-gray-900">2. 확신도 체크</strong> · 과신 오답 최우선, 찍은 답 내일 재확인
+            </p>
+            <p className="rounded-btn bg-white/90 border border-gray-200/80 px-2.5 py-1.5">
+              <strong className="text-gray-900">3. 오답 원인·메모</strong> · 실수 유형 1탭 기록 + 핵심 조문 메모
+            </p>
+            <p className="rounded-btn bg-white/90 border border-gray-200/80 px-2.5 py-1.5">
+              <strong className="text-gray-900">4. 교차 + CBT</strong> · 8과목 섞어 풀기 & 실전 50문항 점검
+            </p>
           </div>
-        </Card>
+        </div>
       )}
 
       {/* 키워드 검색 결과 */}
       {searchQuery.trim().length >= 2 && (
-        <Card padding="md" className="space-y-3">
+        <div className="rounded-card border border-gray-200 bg-white p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold text-gray-900">
+            <p className="text-xs font-bold text-gray-900">
               &ldquo;{searchQuery.trim()}&rdquo; 검색 결과 ({searchResults.length}건)
             </p>
             {searchResults.length > 0 && (
@@ -571,30 +631,31 @@ export function Exam4Workspace({
                 size="sm"
                 onClick={() =>
                   startQuiz({
-                    title: `검색 학습: "${searchQuery.trim()}"`,
-                    subtitle: `${year}년 검색 결과 ${searchResults.length}문항`,
+                    title: `검색: "${searchQuery.trim()}"`,
+                    subtitle: `${searchResults.length}문항`,
                     mode: 'subject',
                     subjectId: null,
                     questions: searchResults,
                   })
                 }
-                icon={<Play size={14} />}
+                icon={<Play size={13} />}
+                className="h-7 text-xs px-2.5"
               >
-                검색 결과 바로 풀기
+                바로 풀기
               </Button>
             )}
           </div>
           {searchResults.length === 0 ? (
-            <p className="text-sm text-gray-500 py-4 text-center">일치하는 문항이 없습니다.</p>
+            <p className="text-xs text-gray-500 py-3 text-center">일치하는 문항이 없습니다.</p>
           ) : (
-            <ul className="divide-y divide-gray-100 max-h-72 overflow-y-auto">
+            <ul className="divide-y divide-gray-100 max-h-60 overflow-y-auto">
               {searchResults.map((q) => (
-                <li key={q.id} className="py-2.5 flex items-start justify-between gap-3">
+                <li key={q.id} className="py-2 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() =>
                       startQuiz({
-                        title: `${year}년 ${q.subject_name} #${q.question_num}`,
+                        title: `${year} ${q.subject_name} #${q.question_num}`,
                         mode: 'subject',
                         subjectId: q.subject_id,
                         questions: [q],
@@ -604,435 +665,436 @@ export function Exam4Workspace({
                   >
                     <div className="flex items-center gap-1.5 mb-0.5">
                       <Badge variant="primary">{q.subject_name}</Badge>
-                      <span className="text-xs text-gray-500">#{q.question_num}</span>
+                      <span className="text-[11px] text-gray-400">#{q.question_num}</span>
                     </div>
-                    <p className="text-sm text-gray-800 line-clamp-2">{q.question}</p>
+                    <p className="text-xs text-gray-800 line-clamp-1">{q.question}</p>
                   </button>
-                  <ChevronRight size={16} className="text-gray-400 shrink-0 mt-1" />
+                  <ChevronRight size={14} className="text-gray-400 shrink-0" />
                 </li>
               ))}
             </ul>
           )}
-        </Card>
+        </div>
       )}
 
       {loadingYear ? (
-        <Card padding="lg" className="text-center text-sm text-gray-500">
+        <div className="rounded-card border border-gray-200 bg-white p-6 text-center text-xs text-gray-500">
           {year}년 사전공개문제를 불러오는 중...
-        </Card>
+        </div>
       ) : (
         <>
-          {/* Hero: 오늘의 스마트 복습 & 핵심 학습 모드 */}
-          <Card padding="lg" className="border-primary-500/25 bg-gradient-to-br from-white via-white to-primary-50/70">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-              <div className="space-y-2 max-w-[600px]">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="primary" size="md">
-                    <Sparkles size={13} aria-hidden="true" />
-                    {year}년 사전공개문제 {stats.total}문항
-                  </Badge>
-                  {stats.dueCount > 0 && (
-                    <Badge variant="amber" size="md">
-                      오늘 복습 예정 {stats.dueCount}건
-                    </Badge>
-                  )}
-                  {stats.overconfidentCount > 0 && (
-                    <Badge variant="error" size="md">
-                      <AlertTriangle size={12} aria-hidden="true" />
-                      과신 오답 {stats.overconfidentCount}건
-                    </Badge>
-                  )}
-                </div>
-                <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-                  {stats.dueCount > 0
-                    ? `오늘 복습할 ${stats.dueCount}문항이 기다리고 있습니다`
-                    : stats.solved === 0
-                      ? '계정별 맞춤 4급 승진시험 셀프 학습을 시작하세요'
-                      : '오늘 복습을 마쳤습니다! 새 문항으로 진도를 넓혀보세요'}
-                </h2>
-                <p className="text-sm text-gray-600 leading-relaxed">
-                  과신 오답과 취약 문항을 먼저 꺼내고, 망각 시점에 맞춰 자동 재출제합니다. 모든 풀이·오답 원인·메모는
-                  내 계정에 안전하게 저장됩니다.
-                </p>
+          {/* 2. 통합 학습 현황 스트립 (4개 카드 → 1줄 컴팩트 요약) */}
+          <div className="rounded-card border border-gray-200 bg-white px-3.5 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-xs font-semibold text-gray-500">진도</span>
+                <span className="text-sm font-bold text-gray-900">
+                  {stats.solved}/{stats.total}
+                </span>
+                <span className="text-xs font-bold text-primary-700">{solvedPct}%</span>
               </div>
 
-              <div className="flex flex-col sm:flex-row lg:flex-col gap-2 shrink-0 lg:min-w-[230px]">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={() => handleStartSmartReview(20)}
-                  icon={<Play size={17} />}
-                  className="w-full"
-                >
-                  오늘의 스마트 복습 (20문항)
-                </Button>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => handleStartInterleaved(24)}
-                    icon={<Shuffle size={14} />}
-                    className="w-full h-9 text-xs"
-                  >
-                    8과목 교차
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => handleStartMock(40)}
-                    icon={<Clock size={14} />}
-                    className="w-full h-9 text-xs"
-                  >
-                    실전 40분
-                  </Button>
-                </div>
+              <div className="flex items-center gap-3 text-xs tabular-nums">
+                <span className="inline-flex items-center gap-1 text-gray-700" title="장기 숙달 (4~5단계)">
+                  <Trophy size={13} className="text-status-success-ink" aria-hidden="true" />
+                  <strong className="text-gray-900">{stats.mastered}</strong>
+                  <span className="text-gray-500 hidden min-[380px]:inline">숙달</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-gray-700" title="누적 정답률">
+                  <Target size={13} className="text-accent-teal-ink" aria-hidden="true" />
+                  <strong className="text-gray-900">{stats.accuracy !== null ? `${stats.accuracy}%` : '-'}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1 text-gray-700" title="연속 학습일">
+                  <Flame size={13} className="text-accent-amber-ink" aria-hidden="true" />
+                  <strong className="text-gray-900">{stats.activity.streakDays}일</strong>
+                </span>
               </div>
             </div>
-          </Card>
 
-          {/* 계정별 4대 학습 지표 + 최근 14일 활동 바 */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card padding="md" className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-gray-500">
-                <span>전체 풀이 진도</span>
-                <BookOpen size={14} className="text-primary-600" aria-hidden="true" />
-              </div>
-              <p className="text-xl font-bold text-gray-900 tabular-nums">
-                {stats.solved}
-                <span className="text-sm font-normal text-gray-500"> / {stats.total}</span>
-              </p>
-              <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                <div className="h-full rounded-full bg-primary-600" style={{ width: `${solvedPct}%` }} />
-              </div>
-              <p className="text-[11px] text-gray-500">{solvedPct}% 학습 완료</p>
-            </Card>
+            <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-primary-600 transition-all"
+                style={{ width: `${solvedPct}%` }}
+              />
+            </div>
 
-            <Card padding="md" className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-gray-500">
-                <span>장기 숙달 (4~5단계)</span>
-                <Trophy size={14} className="text-status-success-ink" aria-hidden="true" />
-              </div>
-              <p className="text-xl font-bold text-gray-900 tabular-nums">
-                {stats.mastered}
-                <span className="text-sm font-normal text-gray-500">문항</span>
-              </p>
-              <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                <div className="h-full rounded-full bg-status-success" style={{ width: `${masteredPct}%` }} />
-              </div>
-              <p className="text-[11px] text-gray-500">전체 대비 {masteredPct}% 숙달</p>
-            </Card>
-
-            <Card padding="md" className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-gray-500">
-                <span>누적 정답률</span>
-                <Target size={14} className="text-accent-teal-ink" aria-hidden="true" />
-              </div>
-              <p className="text-xl font-bold text-gray-900 tabular-nums">
-                {stats.accuracy !== null ? `${stats.accuracy}%` : '-'}
-              </p>
-              <p className="text-[11px] text-gray-500">
-                {stats.leechCount > 0 ? `취약(2회+ 오답) ${stats.leechCount}건` : '취약 문항 없음'}
-              </p>
-            </Card>
-
-            <Card padding="md" className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-gray-500">
-                <span>연속 학습</span>
-                <Flame size={14} className="text-accent-amber-ink" aria-hidden="true" />
-              </div>
-              <p className="text-xl font-bold text-gray-900 tabular-nums">
-                {stats.activity.streakDays}
-                <span className="text-sm font-normal text-gray-500">일</span>
-              </p>
-              {/* 최근 14일 미니 잔디 */}
-              <div className="flex items-end gap-0.5 h-5 pt-0.5" aria-label="최근 14일 학습 활동">
-                {stats.activity.daily.map((d) => (
-                  <span
-                    key={d.date}
-                    title={`${d.date}: ${d.count}건`}
-                    className={clsx(
-                      'flex-1 rounded-[2px] transition-colors',
-                      d.count === 0
-                        ? 'h-1.5 bg-gray-200'
-                        : d.count < 5
-                          ? 'h-3 bg-primary-500/50'
-                          : 'h-5 bg-primary-600'
-                    )}
-                  />
-                ))}
-              </div>
-            </Card>
-          </div>
-
-          {/* 집중 복습 · 오답노트 · 모의고사 퀵 카드 */}
-          <div className="grid md:grid-cols-3 gap-3">
-            <Card padding="md" className="flex flex-col justify-between gap-3">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                    <RotateCcw size={15} className="text-status-error-ink" aria-hidden="true" />
-                    오답노트 집중 정복
-                  </h3>
-                  <Badge variant={stats.wrongNowCount > 0 ? 'error' : 'default'}>
-                    {stats.wrongNowCount}건
-                  </Badge>
-                </div>
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  틀린 문제, 과신 오답, 찍어서 맞힌 문제를 골라 집중 교정합니다.
-                </p>
-                {Object.keys(stats.reasonCounts).length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {Object.entries(stats.reasonCounts).map(([k, v]) => (
-                      <span
-                        key={k}
-                        className="text-[11px] px-2 py-0.5 rounded-full bg-surface-soft text-gray-600"
-                      >
-                        {WRONG_REASON_META[k as keyof typeof WRONG_REASON_META]?.label ?? k} {v}
-                      </span>
-                    ))}
-                  </div>
+            {(stats.dueCount > 0 || stats.overconfidentCount > 0 || stats.leechCount > 0) && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                {stats.dueCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartSmartReview(20)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-amber-light text-accent-amber-ink hover:opacity-85 transition-opacity"
+                  >
+                    <Sparkles size={11} aria-hidden="true" />
+                    오늘 복습 {stats.dueCount}
+                  </button>
+                )}
+                {stats.overconfidentCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartWrongBank('overconfident')}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-status-error-light text-status-error-ink hover:opacity-85 transition-opacity"
+                  >
+                    <AlertTriangle size={11} aria-hidden="true" />
+                    과신 오답 {stats.overconfidentCount}
+                  </button>
+                )}
+                {stats.leechCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartWrongBank('leech')}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                  >
+                    취약 {stats.leechCount}
+                  </button>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={stats.wrongNowCount === 0}
-                  onClick={() => handleStartWrongBank('all')}
-                  className="text-xs h-8"
-                >
-                  전체 오답
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={stats.overconfidentCount === 0}
-                  onClick={() => handleStartWrongBank('overconfident')}
-                  className="text-xs h-8"
-                >
-                  과신 오답 ({stats.overconfidentCount})
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={stats.guessCorrectCount === 0}
-                  onClick={() => handleStartWrongBank('guess')}
-                  className="text-xs h-8"
-                >
-                  찍은 문제 ({stats.guessCorrectCount})
-                </Button>
-              </div>
-            </Card>
-
-            <Card padding="md" className="flex flex-col justify-between gap-3">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                    <Bookmark size={15} className="text-accent-amber-ink" aria-hidden="true" />
-                    별표 · 내 메모 회독
-                  </h3>
-                  <Badge variant={stats.bookmarkedCount + stats.memoCount > 0 ? 'amber' : 'default'}>
-                    별표 {stats.bookmarkedCount} · 메모 {stats.memoCount}
-                  </Badge>
-                </div>
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  시험 직전 빠르게 훑어볼 별표 문항과 내가 남긴 한줄 정리 메모만 모아 봅니다.
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={stats.bookmarkedCount === 0 && stats.memoCount === 0}
-                onClick={handleStartBookmarks}
-                className="w-full h-8 text-xs"
-              >
-                별표·메모 문항 회독 시작
-              </Button>
-            </Card>
-
-            <Card padding="md" className="flex flex-col justify-between gap-3">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                    <Clock size={15} className="text-primary-700" aria-hidden="true" />
-                    실전 모의고사 (CBT)
-                  </h3>
-                  {recentMockSessions[0] && (
-                    <Badge variant="primary">
-                      최근 {Math.round((recentMockSessions[0].correct_count / Math.max(1, recentMockSessions[0].total_count)) * 100)}점
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-xs text-gray-600 leading-relaxed">
-                  8과목 문항 비율대로 제한 시간 안에 풀고 과목별 성적표로 실력을 점검합니다.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <Button variant="secondary" size="sm" onClick={() => handleStartMock(20)} className="h-8 text-xs">
-                  미니 20문항
-                </Button>
-                <Button variant="primary" size="sm" onClick={() => handleStartMock(40)} className="h-8 text-xs">
-                  실전 40문항
-                </Button>
-              </div>
-            </Card>
+            )}
           </div>
 
-          {/* 8개 과목별 마스터리 그리드 */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5">
-                  <Layers size={17} className="text-primary-700" aria-hidden="true" />
-                  {year}년 과목별 집중 학습 (8과목)
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  과목을 눌러 미풀이 우선·순차·랜덤·오답 집중 모드로 바로 시작할 수 있습니다.
-                </p>
+          {/* 3. 아이콘 중심 1-탭 빠른 학습 런처 */}
+          <div className="space-y-2">
+            {/* 오늘의 스마트 복습 1줄 배너 */}
+            <button
+              type="button"
+              onClick={() => handleStartSmartReview(20)}
+              className="w-full text-left rounded-card border border-primary-500/35 bg-gradient-to-r from-primary-50 via-white to-white px-3.5 py-2.5 flex items-center justify-between gap-3 hover:border-primary-600 hover:shadow-card transition-all group"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-lg bg-primary-600 text-white flex items-center justify-center shrink-0">
+                  <Sparkles size={18} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-900 truncate">
+                    오늘의 스마트 복습
+                    <span className="ml-1.5 text-xs font-semibold text-primary-700">20문항</span>
+                  </p>
+                  <p className="text-[11px] text-gray-500 truncate">
+                    {stats.dueCount > 0
+                      ? `복습 예정 ${stats.dueCount}건 우선 · 과신 오답 자동 배치`
+                      : '망각 시점 맞춤 복습 + 미풀이 교차 출제'}
+                  </p>
+                </div>
               </div>
+              <span className="inline-flex items-center gap-1 h-8 px-3 rounded-btn bg-primary-600 text-white text-xs font-semibold shrink-0 group-hover:bg-primary-700 transition-colors">
+                <Play size={13} className="fill-current" aria-hidden="true" />
+                시작
+              </span>
+            </button>
+
+            {/* 4대 핵심 모드 아이콘 타일 (모두 1-탭 즉시 시작) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {/* 실전 CBT */}
+              <div className="rounded-card border border-gray-200 bg-white hover:border-primary-500/60 transition-colors flex flex-col justify-between overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => handleStartMock(50)}
+                  className="w-full text-left p-2.5 flex items-start gap-2.5 hover:bg-primary-50/40 transition-colors flex-1"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-primary-light text-primary-700 flex items-center justify-center shrink-0">
+                    <Clock size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-gray-900 leading-tight">실전 CBT</p>
+                    <p className="text-[11px] text-primary-700 font-semibold mt-0.5">50문항 · 50분</p>
+                  </div>
+                </button>
+                <div className="px-2.5 py-1.5 border-t border-gray-100 bg-surface-soft/60 flex items-center justify-between gap-1 text-[11px]">
+                  <span className="text-gray-500 truncate tabular-nums">
+                    {recentMockSession
+                      ? `최근 ${Math.round((recentMockSession.correct_count / Math.max(1, recentMockSession.total_count)) * 100)}점`
+                      : '과목 비율 반영'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleStartMock(20)}
+                    className="text-primary-700 font-semibold hover:underline shrink-0"
+                  >
+                    미니 20
+                  </button>
+                </div>
+              </div>
+
+              {/* 8과목 교차 */}
+              <button
+                type="button"
+                onClick={() => handleStartInterleaved(24)}
+                className="text-left rounded-card border border-gray-200 bg-white p-2.5 hover:border-primary-500/60 hover:bg-primary-50/30 transition-colors flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-start gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-accent-teal-light text-accent-teal-ink flex items-center justify-center shrink-0">
+                    <Shuffle size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-900 leading-tight">8과목 교차</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">24문항 섞기</p>
+                  </div>
+                </div>
+                <span className="text-[11px] text-accent-teal-ink font-semibold flex items-center justify-between">
+                  유사 규정 구별
+                  <ChevronRight size={13} aria-hidden="true" />
+                </span>
+              </button>
+
+              {/* 오답 정복 */}
+              <div className="rounded-card border border-gray-200 bg-white hover:border-primary-500/60 transition-colors flex flex-col justify-between overflow-hidden">
+                <button
+                  type="button"
+                  disabled={stats.wrongNowCount === 0}
+                  onClick={() => handleStartWrongBank('all')}
+                  className="w-full text-left p-2.5 flex items-start gap-2.5 hover:bg-status-error-light/30 transition-colors flex-1 disabled:opacity-55 disabled:cursor-not-allowed"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-status-error-light text-status-error-ink flex items-center justify-center shrink-0">
+                    <RotateCcw size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-gray-900 leading-tight">오답 정복</p>
+                    <p className="text-[11px] text-status-error-ink font-semibold mt-0.5 tabular-nums">
+                      {stats.wrongNowCount}건
+                    </p>
+                  </div>
+                </button>
+                <div className="px-2.5 py-1.5 border-t border-gray-100 bg-surface-soft/60 flex items-center gap-2 text-[11px] truncate">
+                  {stats.overconfidentCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleStartWrongBank('overconfident')}
+                      className="text-status-error-ink font-semibold hover:underline shrink-0"
+                    >
+                      과신 {stats.overconfidentCount}
+                    </button>
+                  ) : null}
+                  {stats.guessCorrectCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleStartWrongBank('guess')}
+                      className="text-accent-amber-ink font-semibold hover:underline shrink-0"
+                    >
+                      찍음 {stats.guessCorrectCount}
+                    </button>
+                  ) : null}
+                  {stats.overconfidentCount === 0 && stats.guessCorrectCount === 0 && (
+                    <span className="text-gray-400">오답 집중 교정</span>
+                  )}
+                </div>
+              </div>
+
+              {/* 별표 · 메모 */}
+              <button
+                type="button"
+                disabled={bookmarkTotal === 0}
+                onClick={handleStartBookmarks}
+                className="text-left rounded-card border border-gray-200 bg-white p-2.5 hover:border-primary-500/60 hover:bg-accent-amber-light/30 transition-colors flex flex-col justify-between gap-2 disabled:opacity-55 disabled:cursor-not-allowed"
+              >
+                <div className="flex items-start gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-accent-amber-light text-accent-amber-ink flex items-center justify-center shrink-0">
+                    <Bookmark size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-900 leading-tight">별표 · 메모</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
+                      ★ {stats.bookmarkedCount} · 메모 {stats.memoCount}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[11px] text-accent-amber-ink font-semibold flex items-center justify-between">
+                  {bookmarkTotal > 0 ? '바로 회독' : '저장된 문항 없음'}
+                  {bookmarkTotal > 0 && <ChevronRight size={13} aria-hidden="true" />}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* 4. 8과목 집중 학습 — 아이콘 + 제자리 접기/펼치기(아코디언) */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <h3 className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                <Layers size={14} className="text-primary-700" aria-hidden="true" />
+                과목별 집중 학습 (8과목)
+              </h3>
+              <span className="text-[11px] text-gray-400">과목 탭 → 바로 시작</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-start">
               {stats.subjects.map((s) => {
+                const Icon = SUBJECT_ICONS[s.id] ?? Layers
                 const pct = s.total > 0 ? Math.round((s.solved / s.total) * 100) : 0
                 const acc = s.attempts > 0 ? Math.round((s.correct / s.attempts) * 100) : null
-                const isSelected = selectedSubject === s.id
+                const isOpen = expandedSubject === s.id
                 const isWeak = stats.weakestSubjectId === s.id
+                const isDone = s.solved === s.total && s.total > 0
 
                 return (
-                  <button
+                  <div
                     key={s.id}
-                    type="button"
-                    onClick={() => setSelectedSubject((cur) => (cur === s.id ? null : s.id))}
                     className={clsx(
-                      'text-left rounded-card border p-4 transition-all bg-white shadow-card hover:shadow-card-hover',
-                      isSelected
-                        ? 'border-primary-600 ring-2 ring-primary-600/20'
-                        : 'border-gray-200 hover:border-primary-500/60'
+                      'rounded-card border bg-white transition-all overflow-hidden',
+                      isOpen
+                        ? 'border-primary-600 ring-1 ring-primary-600/20 shadow-card'
+                        : 'border-gray-200 hover:border-primary-500/50'
                     )}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-bold text-gray-900 text-[15px] leading-snug">{s.name}</p>
-                      <Badge variant="default">{s.total}문항</Badge>
-                    </div>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setExpandedSubject((cur) => (cur === s.id ? null : s.id))}
+                      className="w-full text-left px-3 py-2.5 flex items-center gap-2.5"
+                    >
+                      <span
+                        className={clsx(
+                          'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
+                          isDone
+                            ? 'bg-status-success-light text-status-success-ink'
+                            : isWeak
+                              ? 'bg-status-error-light text-status-error-ink'
+                              : 'bg-primary-light text-primary-700'
+                        )}
+                      >
+                        <Icon size={16} aria-hidden="true" />
+                      </span>
 
-                    <div className="mt-2.5 flex items-center gap-1.5 flex-wrap min-h-[22px]">
-                      {isWeak && <Badge variant="error">집중 보완 추천</Badge>}
-                      {s.due > 0 && <Badge variant="amber">복습 {s.due}</Badge>}
-                      {s.solved === s.total && s.total > 0 && (
-                        <Badge variant="success">
-                          <CheckCircle2 size={11} /> 1회독 완료
-                        </Badge>
-                      )}
-                    </div>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-sm font-bold text-gray-900 truncate">{s.name}</span>
+                            {isWeak && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-status-error-light text-status-error-ink shrink-0">
+                                보완
+                              </span>
+                            )}
+                            {s.due > 0 && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent-amber-light text-accent-amber-ink shrink-0 tabular-nums">
+                                복습 {s.due}
+                              </span>
+                            )}
+                            {isDone && (
+                              <CheckCircle2 size={13} className="text-status-success-ink shrink-0" aria-label="완료" />
+                            )}
+                          </div>
+                          <span className="text-[11px] text-gray-500 tabular-nums shrink-0">
+                            {s.solved}/{s.total}
+                            {acc !== null && <span className="ml-1 font-semibold text-gray-700">· {acc}%</span>}
+                          </span>
+                        </div>
 
-                    <div className="mt-3 space-y-1">
-                      <div className="flex items-center justify-between text-xs text-gray-600 tabular-nums">
-                        <span>진도 {s.solved}/{s.total} ({pct}%)</span>
-                        <span>{acc !== null ? `정답 ${acc}%` : '미학습'}</span>
+                        <div className="h-1 rounded-full bg-gray-100 overflow-hidden">
+                          <div
+                            className={clsx(
+                              'h-full rounded-full transition-all',
+                              isDone ? 'bg-status-success' : 'bg-primary-600'
+                            )}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                        <div
-                          className={clsx(
-                            'h-full rounded-full transition-all',
-                            pct === 100 ? 'bg-status-success' : 'bg-primary-600'
+
+                      <ChevronDown
+                        size={16}
+                        aria-hidden="true"
+                        className={clsx(
+                          'text-gray-400 shrink-0 transition-transform duration-150',
+                          isOpen && 'rotate-180 text-primary-600'
+                        )}
+                      />
+                    </button>
+
+                    {/* 제자리 아코디언 옵션 패널 */}
+                    {isOpen && (
+                      <div className="border-t border-gray-100 bg-surface-soft/80 px-3 py-2.5 space-y-2">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => handleStartSubject(s.id, 'unseen_first')}
+                          icon={<Play size={13} className="fill-current" />}
+                          className="w-full h-8 text-xs"
+                        >
+                          {s.solved > 0 ? '복습·미풀이 이어서 풀기' : '바로 학습 시작'}
+                        </Button>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleStartSubject(s.id, 'sequential')}
+                            className="flex-1 inline-flex items-center justify-center gap-1 h-7 px-2 rounded-btn border border-gray-200 bg-white text-[11px] font-semibold text-gray-700 hover:border-primary-500 hover:text-primary-700 transition-colors"
+                          >
+                            <ListOrdered size={12} aria-hidden="true" />
+                            순차
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStartSubject(s.id, 'random20')}
+                            className="flex-1 inline-flex items-center justify-center gap-1 h-7 px-2 rounded-btn border border-gray-200 bg-white text-[11px] font-semibold text-gray-700 hover:border-primary-500 hover:text-primary-700 transition-colors"
+                          >
+                            <Shuffle size={12} aria-hidden="true" />
+                            랜덤 20
+                          </button>
+                          <button
+                            type="button"
+                            disabled={s.wrongNow === 0}
+                            onClick={() => handleStartSubject(s.id, 'wrong_only')}
+                            className="flex-1 inline-flex items-center justify-center gap-1 h-7 px-2 rounded-btn border border-gray-200 bg-white text-[11px] font-semibold text-status-error-ink hover:border-status-error disabled:opacity-45 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors tabular-nums"
+                          >
+                            <RotateCcw size={12} aria-hidden="true" />
+                            오답 {s.wrongNow}
+                          </button>
+                          {s.solved > 0 && (
+                            <button
+                              type="button"
+                              disabled={resetting}
+                              onClick={() => void handleResetSubject(s.id, s.name)}
+                              title="이 과목 학습 기록 초기화"
+                              aria-label={`${s.name} 학습 기록 초기화`}
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-btn border border-gray-200 bg-white text-gray-400 hover:text-status-error-ink hover:border-status-error/40 shrink-0 transition-colors"
+                            >
+                              <Trash2 size={12} />
+                            </button>
                           )}
-                          style={{ width: `${pct}%` }}
-                        />
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    )}
+                  </div>
                 )
               })}
             </div>
-
-            {/* 선택한 과목의 세부 시작 옵션 패널 */}
-            {selectedSubjectStat && (
-              <Card padding="md" className="bg-surface-soft border-primary-500/30">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-bold text-gray-900">{selectedSubjectStat.name}</h4>
-                      <span className="text-xs text-gray-600">
-                        총 {selectedSubjectStat.total}문항 · 풀이 {selectedSubjectStat.solved}문항 · 숙달{' '}
-                        {selectedSubjectStat.mastered}문항
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-600 mt-0.5">원하는 학습 방식을 선택해 바로 시작하세요.</p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => handleStartSubject(selectedSubjectStat.id, 'unseen_first')}
-                      icon={<Play size={14} />}
-                    >
-                      복습·미풀이 우선
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleStartSubject(selectedSubjectStat.id, 'sequential')}
-                    >
-                      1번부터 순차
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleStartSubject(selectedSubjectStat.id, 'random20')}
-                      icon={<Shuffle size={14} />}
-                    >
-                      랜덤 20문항
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={selectedSubjectStat.wrongNow === 0}
-                      onClick={() => handleStartSubject(selectedSubjectStat.id, 'wrong_only')}
-                    >
-                      오답만 ({selectedSubjectStat.wrongNow})
-                    </Button>
-                    {selectedSubjectStat.solved > 0 && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        loading={resetting}
-                        onClick={() => void handleResetSubject(selectedSubjectStat.id, selectedSubjectStat.name)}
-                        icon={<Trash2 size={13} />}
-                        className="text-gray-500 hover:text-status-error-ink"
-                      >
-                        초기화
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            )}
           </section>
 
-          {/* 최근 학습 · 모의고사 기록 */}
+          {/* 5. 최근 학습 · CBT 기록 (컴팩트) */}
           {sessions.length > 0 && (
-            <section className="space-y-2.5">
-              <h3 className="text-sm font-bold text-gray-800">최근 학습 · 모의고사 기록</h3>
-              <Card padding="none">
+            <section className="space-y-1.5">
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                  <History size={13} className="text-gray-500" aria-hidden="true" />
+                  최근 기록
+                </h3>
+                {sessions.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSessions((v) => !v)}
+                    className="text-[11px] font-semibold text-primary-700 hover:underline"
+                  >
+                    {showAllSessions ? '접기' : `전체 ${Math.min(10, sessions.length)}건`}
+                  </button>
+                )}
+              </div>
+              <div className="rounded-card border border-gray-200 bg-white overflow-hidden">
                 <ul className="divide-y divide-gray-100">
-                  {sessions.slice(0, 6).map((s) => {
+                  {visibleSessions.map((s) => {
                     const pct = s.total_count > 0 ? Math.round((s.correct_count / s.total_count) * 100) : 0
                     const subjName = s.subject_id
-                      ? EXAM4_SUBJECTS.find((x) => x.id === s.subject_id)?.name ?? s.subject_id
+                      ? EXAM4_SUBJECTS.find((x) => x.id === s.subject_id)?.shortName ?? s.subject_id
                       : '전 과목'
                     return (
-                      <li key={s.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <li key={s.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <Badge variant={s.mode === 'mock' ? 'primary' : 'default'}>
                             {MODE_LABELS[s.mode] ?? s.mode}
                           </Badge>
-                          <span className="font-medium text-gray-900 truncate">
+                          <span className="font-medium text-gray-800 truncate">
                             {s.exam_year} · {subjName}
                           </span>
                         </div>
-                        <div className="flex items-center gap-3 shrink-0 text-xs tabular-nums">
+                        <div className="flex items-center gap-2 shrink-0 tabular-nums">
                           <span
                             className={clsx(
                               'font-bold',
@@ -1056,7 +1118,7 @@ export function Exam4Workspace({
                     )
                   })}
                 </ul>
-              </Card>
+              </div>
             </section>
           )}
         </>
