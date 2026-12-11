@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * chkomi/testpool 의 2025·2026년 4급 승진시험 사전공개문제(8과목, 1,085문항)를
+ * chkomi/testpool 의 2025·2026년 3급 승진시험 사전공개문제(8과목, 1,085문항)를
  * public.exam4_questions 테이블에 이식한다.
  *
  * 사용법:

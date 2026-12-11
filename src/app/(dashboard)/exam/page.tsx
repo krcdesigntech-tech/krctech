@@ -13,7 +13,7 @@ import { Exam4Workspace } from '@/components/exam4/Exam4Workspace'
 import type { Exam4Progress, Exam4Question, Exam4Session, ExamYear } from '@/lib/exam4/types'
 
 /**
- * 3급TEST — 한국농어촌공사 4급 승진시험 사전공개문제 셀프 학습 워크스페이스.
+ * 3급TEST — 한국농어촌공사 3급 승진시험 사전공개문제 셀프 학습 워크스페이스.
  * 간격반복(Leitner 5단계) · 메타인지 확신도(CBM) · 오답노트 · 교차학습 · 실전 CBT 모의고사.
  */
 export default async function Exam4Page({
@@ -37,7 +37,7 @@ export default async function Exam4Page({
   if (questionsRes.error || questionsRes.data.length === 0) {
     return (
       <div>
-        <Header title="3급TEST" subtitle="4급 승진시험 사전공개문제 셀프 학습" />
+        <Header title="3급TEST" subtitle="3급 승진시험 사전공개문제 셀프 학습" />
         <div className="max-w-[820px] mx-auto px-4 sm:px-6 py-8">
           <Card padding="lg" className="text-center">
             <p className="font-semibold text-gray-900">3급TEST 문제 데이터를 준비하고 있습니다.</p>
@@ -50,7 +50,7 @@ export default async function Exam4Page({
 
   return (
     <div>
-      <Header title="3급TEST" subtitle="4급 승진시험 사전공개문제 · 간격반복 셀프 학습" />
+      <Header title="3급TEST" subtitle="3급 승진시험 사전공개문제 · 간격반복 셀프 학습" />
       <Exam4Workspace
         initialYear={initialYear}
         initialQuestions={questionsRes.data}
