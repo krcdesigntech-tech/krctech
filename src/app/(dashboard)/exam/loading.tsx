@@ -3,7 +3,7 @@ import { Header } from '@/components/layout/Header'
 export default function Exam4Loading() {
   return (
     <div>
-      <Header title="4급TEST" subtitle="4급 승진시험 사전공개문제 · 간격반복 셀프 학습" />
+      <Header title="3급TEST" subtitle="4급 승진시험 사전공개문제 · 간격반복 셀프 학습" />
       <div className="max-w-[1060px] mx-auto px-4 sm:px-6 py-6 space-y-5 animate-pulse">
         <div className="h-10 w-56 rounded-btn bg-gray-200/80" />
         <div className="h-44 rounded-card bg-gray-200/70" />

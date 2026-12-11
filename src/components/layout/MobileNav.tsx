@@ -10,7 +10,7 @@ import { clsx } from 'clsx'
 const NAV_ICON_SIZE = 20
 
 /**
- * 모바일 하단 메뉴 — 자주 쓰는 네 가지(농공AI·실무요령·기술사노트·4급TEST)와 '더보기'.
+ * 모바일 하단 메뉴 — 자주 쓰는 네 가지(농공AI·실무요령·기술사노트·3급TEST)와 '더보기'.
  * 내 사업 · 자료실 · 관리 · 회원정보(로그아웃)는 더보기(/more) 화면에서 들어간다.
  */
 const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; match: (p: string) => boolean }> = [
@@ -23,7 +23,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; match: (
   },
   { href: '/guidelines', label: '실무요령', icon: BookOpen, match: (p) => p.startsWith('/guidelines') },
   { href: '/notes', label: '기술사노트', icon: GraduationCap, match: (p) => p.startsWith('/notes') },
-  { href: '/exam', label: '4급TEST', icon: ClipboardCheck, match: (p) => p.startsWith('/exam') },
+  { href: '/exam', label: '3급TEST', icon: ClipboardCheck, match: (p) => p.startsWith('/exam') },
   {
     href: '/more',
     label: '더보기',

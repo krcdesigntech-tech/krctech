@@ -53,7 +53,7 @@ export function DeleteAccountButton({ variant = 'link' }: { variant?: 'link' | '
           <ul className="list-disc pl-5 space-y-0.5">
             <li>로그인 계정과 회원정보(회사 메일 인증 정보 포함)</li>
             <li>내 사업, 내가 올린 문서</li>
-            <li>농공AI 질문 기록, 기술사노트·4급TEST 학습 기록</li>
+            <li>농공AI 질문 기록, 기술사노트·3급TEST 학습 기록</li>
           </ul>
           <p>다시 이용하려면 새로 로그인해 본인확인을 받아야 합니다.</p>
         </div>

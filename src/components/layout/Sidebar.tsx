@@ -28,7 +28,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; adminOnl
   { href: '/dashboard', label: '농공AI', icon: MessageSquareText, adminOnly: false },
   { href: '/guidelines', label: '실무요령', icon: BookOpen, adminOnly: false },
   { href: '/notes', label: '기술사노트', icon: GraduationCap, adminOnly: false },
-  { href: '/exam', label: '4급TEST', icon: ClipboardCheck, adminOnly: false },
+  { href: '/exam', label: '3급TEST', icon: ClipboardCheck, adminOnly: false },
   { href: '/projects', label: '내 사업', icon: ClipboardList, adminOnly: false },
   { href: '/documents', label: '자료실', icon: FolderOpen, adminOnly: false },
   { href: '/history', label: '질문 기록', icon: History, adminOnly: false },

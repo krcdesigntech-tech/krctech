@@ -672,7 +672,7 @@ export function Exam4QuizRunner({
             <button
               type="button"
               onClick={onExit}
-              aria-label="4급TEST 홈으로 돌아가기"
+              aria-label="3급TEST 홈으로 돌아가기"
               className="inline-flex items-center justify-center w-8 h-8 rounded-btn border border-gray-200 bg-white text-gray-600 hover:text-gray-900 shrink-0"
             >
               <ArrowLeft size={15} />
