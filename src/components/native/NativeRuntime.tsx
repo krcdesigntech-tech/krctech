@@ -16,6 +16,11 @@ import { startAppLock } from '@/lib/native/app-lock'
 export function NativeRuntime() {
   useEffect(() => {
     if (!isNativeApp()) return
+    // 화면이 처음 그려졌음을 앱에 알린다. 앱(MainActivity·SceneDelegate)은 이 값이 켜질 때까지
+    // 스플래시를 유지해, 페이지를 받는 동안 흰 화면이 보이지 않게 한다.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      ;(window as Window & { __krcAppReady?: boolean }).__krcAppReady = true
+    }))
     const platform = nativePlatform()
     document.documentElement.classList.add('is-native-app', `is-${platform}`)
 
