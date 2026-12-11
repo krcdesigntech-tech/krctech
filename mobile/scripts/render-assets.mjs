@@ -22,35 +22,51 @@ mkdirSync(out, { recursive: true });
 const CREAM = '#FAF9F5';
 const CORAL = '#A9583E';
 
-/** 노트 + 펜 (lucide NotebookPen 의 선) — size 안에 scale 배로 가운데 놓는다 */
-function mark(size, scale, stroke) {
-  const s = (size * scale) / 24;
-  const off = (size - 24 * s) / 2;
-  return `<g transform="translate(${off} ${off}) scale(${s})" fill="none" stroke="${stroke}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/>
-    <path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/>
-    <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>
+/**
+ * 앱 아이콘 마크 — 둥근 노트 안에 논밭 이랑과 물길(농업토목).
+ * 앱 색: 짙은 코랄 바탕(#A9583E→#7A3E2B), 크림 노트(#FAF9F5), 코랄 이랑, 청록 물길(#5DB8A6).
+ * 1024 캔버스 기준 좌표. scale 로 가운데 기준 확대·축소한다.
+ */
+const BG_TOP = '#A9583E';
+const BG_BOTTOM = '#7A3E2B';
+function noteMark(scale = 1, shadow = true) {
+  const t = 512 - 512 * scale;
+  return `<g transform="translate(${t} ${t}) scale(${scale})">
+    <defs><clipPath id="pg"><rect x="330" y="220" width="420" height="584" rx="84"/></clipPath></defs>
+    ${shadow ? '<rect x="330" y="232" width="420" height="584" rx="84" fill="#000" opacity=".10"/>' : ''}
+    <rect x="330" y="220" width="420" height="584" rx="84" fill="${CREAM}"/>
+    ${[340, 450, 560, 670].map((y) => `<path d="M278 ${y} h70" stroke="#F7E9E2" stroke-width="40" stroke-linecap="round"/>`).join('')}
+    <g clip-path="url(#pg)">
+      <path d="M330 600 C 450 540, 600 540, 750 590 L750 804 L330 804 Z" fill="#F7E9E2"/>
+      <path d="M330 560 C 450 500, 600 500, 750 550" stroke="#CC785C" stroke-width="22" stroke-linecap="round" fill="none"/>
+      <path d="M330 640 C 450 580, 600 580, 750 630" stroke="#E0A58E" stroke-width="22" stroke-linecap="round" fill="none"/>
+      <path d="M330 730 C 400 700, 460 760, 540 730 S 680 700, 750 730" stroke="#5DB8A6" stroke-width="26" stroke-linecap="round" fill="none"/>
+    </g>
+    <rect x="410" y="320" width="200" height="30" rx="15" fill="${CORAL}"/>
+    <rect x="410" y="390" width="140" height="30" rx="15" fill="#E3B9A6"/>
   </g>`;
 }
-
-const iconSvg = (size, body, bg) =>
+const BG_DEFS = `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${BG_TOP}"/><stop offset="1" stop-color="${BG_BOTTOM}"/></linearGradient></defs>`;
+const iconSvg = (body, withBg) =>
   Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${
-      bg ? `<rect width="${size}" height="${size}" fill="${bg}"/>` : ''
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">${
+      withBg ? `${BG_DEFS}<rect width="1024" height="1024" fill="url(#bg)"/>` : ''
     }${body}</svg>`
   );
 
-// 1) 앱 아이콘 원본 (기존과 동일한 크림 바탕 + 코랄 노트 마크)
+// 1) 앱 아이콘 원본
+//    icon-only: iOS·구형 Android, foreground/background: Android 적응형 아이콘(가운데 안전 영역에 맞춰 축소)
 const iconJobs = [
-  ['icon-only.png', iconSvg(1024, mark(1024, 0.56, CORAL), CREAM)],
-  ['icon-foreground.png', iconSvg(1024, mark(1024, 0.4, CORAL))],
-  ['icon-background.png', iconSvg(1024, '', CREAM)],
+  ['icon-only.png', iconSvg(noteMark(1), true)],
+  ['icon-foreground.png', iconSvg(noteMark(0.72, false), false)],
+  ['icon-background.png', iconSvg('', true)],
 ];
 
 for (const [name, buf] of iconJobs) {
   await sharp(buf).png().toFile(join(out, name));
   console.log('만듦:', name);
 }
+const ICON_DATA_URI = `data:image/png;base64,${(await sharp(iconSvg(noteMark(1), true)).resize(584).png().toBuffer()).toString('base64')}`;
 
 // 2) Paperlogy 웹폰트 Data URI (Chrome headless 에서 100% 확실하게 로드)
 function fontFaceCss() {
@@ -118,11 +134,8 @@ function splashHtml({ dark }) {
         bg: '#181715',
         grid: 'rgba(230, 223, 216, 0.065)',
         glow: 'rgba(232, 165, 143, 0.16)',
-        tileBg: 'linear-gradient(145deg, #2A2421 0%, #201C19 100%)',
-        tileBorder: 'rgba(232, 165, 143, 0.28)',
         tileShadow:
           '0 34px 72px -18px rgba(0, 0, 0, 0.68), 0 10px 24px -6px rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.08)',
-        markStroke: '#E8A58F',
         title: '#FAF9F5',
         accentBar: 'linear-gradient(90deg, #E8A58F 0%, #CC785C 100%)',
         tagline: '#D7CEC0',
@@ -136,11 +149,8 @@ function splashHtml({ dark }) {
         bg: '#FAF9F5',
         grid: 'rgba(169, 88, 62, 0.065)',
         glow: 'rgba(204, 120, 92, 0.14)',
-        tileBg: 'linear-gradient(145deg, #FBF3EF 0%, #F4E2D8 100%)',
-        tileBorder: 'rgba(169, 88, 62, 0.18)',
         tileShadow:
           '0 30px 68px -18px rgba(138, 71, 50, 0.22), 0 10px 24px -8px rgba(20, 20, 19, 0.06), inset 0 2px 0 rgba(255, 255, 255, 0.9)',
-        markStroke: '#A9583E',
         title: '#141413',
         accentBar: 'linear-gradient(90deg, #CC785C 0%, #A9583E 100%)',
         tagline: '#3D3D3A',
@@ -197,15 +207,11 @@ function splashHtml({ dark }) {
     transform: translateY(-24px);
   }
   .icon-tile {
+    display: block;
     width: 292px;
     height: 292px;
-    border-radius: 72px;
-    background: ${t.tileBg};
-    border: 3px solid ${t.tileBorder};
+    border-radius: 66px;
     box-shadow: ${t.tileShadow};
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
   .title {
     margin-top: 66px;
@@ -285,13 +291,7 @@ function splashHtml({ dark }) {
       <rect width="2732" height="2732" fill="url(#coralGlow)" />
     </svg>
     <main class="safe">
-      <div class="icon-tile">
-        <svg width="160" height="160" viewBox="0 0 24 24" fill="none" stroke="${t.markStroke}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/>
-          <path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/>
-          <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>
-        </svg>
-      </div>
+      <img class="icon-tile" src="${ICON_DATA_URI}" alt="" />
       <h1 class="title">기술박사의 농공노트</h1>
       <div class="rule"></div>
       <p class="tagline">

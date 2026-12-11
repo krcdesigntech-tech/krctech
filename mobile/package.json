@@ -9,7 +9,7 @@
     "android": "npm run sync && cap run android",
     "open:ios": "cap open ios",
     "open:android": "cap open android",
-    "assets": "node scripts/render-assets.mjs && capacitor-assets generate --ios --android --assetPath resources --iconBackgroundColor '#FAF9F5' --splashBackgroundColor '#FAF9F5'"
+    "assets": "node scripts/render-assets.mjs && capacitor-assets generate --ios --android --assetPath resources --iconBackgroundColor '#8F4A34' --splashBackgroundColor '#FAF9F5'"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "10.0.0",
