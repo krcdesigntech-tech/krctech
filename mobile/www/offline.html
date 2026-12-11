@@ -36,6 +36,7 @@
   <script>
     // 운영 사이트로 다시 간다 (app.config.json 의 serverUrl 과 같은 주소)
     var SITE = 'https://krctech.vercel.app/dashboard';
+    window.__krcAppReady = true; // 앱이 스플래시를 걷어 내도록
     function retry() { location.href = SITE; }
     document.getElementById('retry').addEventListener('click', retry);
     window.addEventListener('online', retry);

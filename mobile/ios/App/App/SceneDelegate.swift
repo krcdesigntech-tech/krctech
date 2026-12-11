@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import WebKit
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -17,25 +18,83 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
-    /// Android MainActivity 와 동일하게 풀스크린 Splash 에셋(라이트·다크 자동)을
-    /// 1.2초간 표시한 뒤 0.3초 페이드아웃한다 (iOS LaunchScreen 캐시 영향도 우회).
+    private var splashView: UIView?
+    private var loadingObservation: NSKeyValueObservation?
+    private var splashShownAt = Date()
+    private var sawLoading = false
+
+    /// 스플래시를 최소한 이만큼은 보여 준다(깜빡임 방지).
+    private let minShow: TimeInterval = 1.2
+    /// 사이트가 응답하지 않아도 이 시간이 지나면 걷어 낸다.
+    private let maxShow: TimeInterval = 12
+    /// 페이지를 받은 뒤 화면이 그려졌다는 신호(window.__krcAppReady)를 기다리는 최대 시간.
+    private let readyWait: TimeInterval = 5
+    private var polling = false
+
+    /// Android MainActivity 와 같은 풀스크린 Splash 에셋(라이트·다크 자동)을 띄우고,
+    /// 운영 사이트가 첫 화면을 그릴 때까지 유지한다(그 사이 흰 화면이 보이지 않게).
+    /// 사이트의 NativeRuntime.tsx 가 화면을 그린 뒤 window.__krcAppReady = true 로 알려 준다.
     private func showFullSplashOverlay(in window: UIWindow) {
         guard let splashImage = UIImage(named: "Splash") else { return }
-        let splashView = UIImageView(frame: window.bounds)
-        splashView.image = splashImage
-        splashView.contentMode = .scaleAspectFill
-        splashView.clipsToBounds = true
-        splashView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        splashView.isUserInteractionEnabled = false
-        window.addSubview(splashView)
+        let view = UIImageView(frame: window.bounds)
+        view.image = splashImage
+        view.contentMode = .scaleAspectFill
+        view.clipsToBounds = true
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.isUserInteractionEnabled = true // 로딩 중 터치 차단
+        window.addSubview(view)
+        splashView = view
+        splashShownAt = Date()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            UIView.animate(withDuration: 0.3, animations: {
-                splashView.alpha = 0
-            }, completion: { _ in
-                splashView.removeFromSuperview()
-            })
+        if let webView = (window.rootViewController as? CAPBridgeViewController)?.webView {
+            sawLoading = webView.isLoading
+            loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] wv, _ in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    if wv.isLoading { self.sawLoading = true; return }
+                    guard self.sawLoading, !self.polling else { return }
+                    self.polling = true
+                    self.pollReady(wv, deadline: Date().addingTimeInterval(self.readyWait))
+                }
+            }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + maxShow) { [weak self] in self?.dismissSplash() }
+    }
+
+    /// 사이트가 첫 화면을 그렸는지 확인한다. 신호가 오지 않으면 readyWait 뒤에 걷어 낸다.
+    private func pollReady(_ webView: WKWebView, deadline: Date) {
+        guard splashView != nil else { return }
+        if Date() >= deadline {
+            dismissAfterMinimum()
+            return
+        }
+        webView.evaluateJavaScript("window.__krcAppReady === true") { [weak self, weak webView] result, _ in
+            guard let self = self else { return }
+            if (result as? Bool) == true {
+                self.dismissAfterMinimum()
+            } else if let webView = webView {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.pollReady(webView, deadline: deadline) }
+            }
+        }
+    }
+
+    private func dismissAfterMinimum() {
+        let elapsed = Date().timeIntervalSince(splashShownAt)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, minShow - elapsed)) { [weak self] in
+            self?.dismissSplash()
+        }
+    }
+
+    private func dismissSplash() {
+        loadingObservation?.invalidate()
+        loadingObservation = nil
+        guard let view = splashView else { return }
+        splashView = nil
+        UIView.animate(withDuration: 0.3, animations: {
+            view.alpha = 0
+        }, completion: { _ in
+            view.removeFromSuperview()
+        })
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
