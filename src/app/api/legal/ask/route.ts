@@ -17,6 +17,8 @@ import {
 } from '@/lib/guidelines/retrieval'
 import { searchExamNotes, type ExamNoteMatch } from '@/lib/notes/retrieval'
 import { searchExam4, type Exam4Match } from '@/lib/exam4/retrieval'
+import { citedSources } from '@/lib/ask/cited'
+import type { SourceScope } from '@/lib/retrieval/keyword-core'
 import { getUserRole } from '@/lib/supabase/auth'
 import { DAILY_ASK_LIMIT, consumeAsk, refundAsk } from '@/lib/ask/quota'
 
@@ -230,6 +232,8 @@ export async function POST(request: NextRequest) {
   let guideKeywords = fallbackPlan(searchText).keywords
   /** 검색 계획 모델이 뽑은 시설명. 계획 없이 찾으면 undefined(질문 낱말로 찾는다) */
   let plannedFacilities: string[] | undefined
+  /** 검색 계획이 고른 자료 종류. 없으면 전부 찾는다 */
+  let scopes: SourceScope[] | undefined
   /** 답변 모델 단계. 검색 계획이 '단순'으로 본 질문만 빠른 모델(Haiku)로 답한다. */
   let tier: ClaudeTier = 'smart'
 
@@ -242,8 +246,13 @@ export async function POST(request: NextRequest) {
     guideKeywords = plan.keywords.length ? plan.keywords : guideKeywords
     if (planner === 'llm') plannedFacilities = plan.facilities ?? []
     if (planner === 'llm' && plan.complexity === 'simple') tier = 'fast'
+    if (planner === 'llm' && plan.sources) {
+      scopes = plan.sources
+      // 질문에 법령명·조문을 직접 적었으면 법령은 항상 찾는다.
+      if (!scopes.includes('law') && (parsed.lawName || parsed.articleRef || fallbackPlan(q).laws.length)) scopes = [...scopes, 'law']
+    }
     try {
-      matches = await searchLawChunks(admin, plan, LAW_MAX_SOURCES)
+      matches = scopes && !scopes.includes('law') ? [] : await searchLawChunks(admin, plan, LAW_MAX_SOURCES)
     } catch (e) {
       await refund()
       return NextResponse.json(
@@ -309,11 +318,13 @@ export async function POST(request: NextRequest) {
   }
 
   const guideDb = createAdminClient()
+  const want = (k: SourceScope) => !scopes || scopes.includes(k)
   const [guideMatches, facilityMatches, noteMatches, exam4Matches] = await Promise.all([
-    searchGuidelines(guideDb, guideKeywords, GUIDE_MAX_SOURCES),
+    want('guide') ? searchGuidelines(guideDb, guideKeywords, GUIDE_MAX_SOURCES) : [],
+    // 시설은 질문에 시설 이름이 있을 때만 잡히므로 범위와 상관없이 찾는다.
     searchFacilities(guideDb, searchText, FACILITY_MAX_SOURCES, plannedFacilities),
-    searchExamNotes(guideDb, guideKeywords, NOTE_MAX_SOURCES),
-    searchExam4(guideDb, guideKeywords, EXAM4_MAX_SOURCES),
+    want('note') ? searchExamNotes(guideDb, guideKeywords, NOTE_MAX_SOURCES) : [],
+    want('exam4') ? searchExam4(guideDb, guideKeywords, EXAM4_MAX_SOURCES) : [],
   ])
 
   const lawSources = matches.map((m) => ({
@@ -369,14 +380,10 @@ export async function POST(request: NextRequest) {
   }))
   const sources = [...lawSources, ...guideSources, ...facilitySources, ...noteSources, ...exam4Sources, ...docSources]
   // 로그에는 개인 문서의 본문을 남기지 않는다(문서가 만료된 뒤에도 내용이 남지 않도록).
-  const loggedSources = [
-    ...lawSources,
-    ...guideSources,
-    ...facilitySources,
-    ...noteSources,
-    ...exam4Sources,
-    ...docSources.map((d) => (d.kind === 'personal' ? { ...d, snippet: undefined } : d)),
-  ]
+  const forLog = (list: typeof sources) =>
+    list.map((d) => (d.kind === 'personal' ? { ...d, snippet: undefined } : d))
+  /** 답변이 끝나면 답변에 실제로 인용된 근거로 바꾼다(기록 화면도 이 목록을 보여 준다). */
+  let loggedSources = forLog(sources)
 
   // 3) 스트리밍 답변 + 로깅
   const encoder = new TextEncoder()
@@ -457,6 +464,10 @@ export async function POST(request: NextRequest) {
             send({ type: 'chunk', content: token })
           }
         }
+        // 답변에 인용된 근거만 화면·기록에 남긴다.
+        const used = citedSources(fullAnswer, sources)
+        send({ type: 'sources', sources: used })
+        loggedSources = forLog(used)
         const qaLogId = await logQa(fullAnswer, 'success')
         send({ type: 'done', qaLogId, remaining })
       } catch (err) {

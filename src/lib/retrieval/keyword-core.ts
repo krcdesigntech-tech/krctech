@@ -29,7 +29,12 @@ export interface SearchPlan {
   facilities?: string[]
   /** 답변 난이도. simple 이면 빠른 모델로 답한다. 모르면 complex */
   complexity?: 'simple' | 'complex'
+  /** 찾아볼 자료 종류. 없으면 전부 찾는다 */
+  sources?: SourceScope[]
 }
+
+export const SOURCE_SCOPES = ['law', 'guide', 'facility', 'note', 'exam4'] as const
+export type SourceScope = (typeof SOURCE_SCOPES)[number]
 
 const MAX_LAWS = 5
 const MAX_ARTICLES = 3
@@ -70,6 +75,10 @@ export function parseSearchPlan(raw: string): SearchPlan | null {
     facilities,
   }
   if (obj.complexity === 'simple' || obj.complexity === 'complex') plan.complexity = obj.complexity
+  if (Array.isArray(obj.sources)) {
+    const scopes = SOURCE_SCOPES.filter((k) => (obj.sources as unknown[]).includes(k))
+    if (scopes.length) plan.sources = scopes
+  }
   return plan.laws.length + plan.keywords.length + facilities.length === 0 ? null : plan
 }
 

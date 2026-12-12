@@ -24,7 +24,7 @@ const PLAN_PROMPT = `당신은 대한민국 토목 조사설계 관계법령, �
 사용자 질문에 답하려면 이 데이터베이스들에서 무엇을 찾아야 하는지 검색 계획을 만드세요.
 
 다음 JSON 객체 하나만 출력하세요. 설명·코드펜스 금지.
-{"laws": ["관련 법령의 정식 이름"], "articles": ["제9조"], "keywords": ["조문에 그대로 나올 낱말"], "facilities": ["시설 이름"], "complexity": "simple 또는 complex"}
+{"laws": ["관련 법령의 정식 이름"], "articles": ["제9조"], "keywords": ["조문에 그대로 나올 낱말"], "facilities": ["시설 이름"], "complexity": "simple 또는 complex", "sources": ["law", "guide", "facility", "note", "exam4"]}
 
 규칙
 - laws: 질문에 답이 들어 있을 법령의 정식 명칭. 법률과 함께 시행령·시행규칙도 필요하면 넣으세요. 최대 5개.
@@ -36,6 +36,10 @@ const PLAN_PROMPT = `당신은 대한민국 토목 조사설계 관계법령, �
 - complexity: 답을 쓰는 데 드는 생각의 양.
   simple = 근거 한 곳에서 그대로 옮기면 되는 질문 (시설 하나의 제원·위치, 용어 하나의 뜻, 조문 하나의 내용, 기준값 하나, 앞 답변을 짧게 줄이거나 다시 말해 달라는 요청).
   complex = 그 밖의 모든 질문 (여러 법령·기준을 엮기, 비교, 판단·적용 여부 검토, 계산, 절차 정리, 설계 검토, 원인·대책 설명). 애매하면 complex.
+- sources: 답이 실제로 들어 있을 자료 종류만 고르세요. 관계없는 자료를 넣으면 엉뚱한 근거가 붙습니다.
+  law = 법령 조문(인허가·의무·법적 기준), guide = 조사설계실무요령(설계 기준·계산 방법·품셈), facility = 특정 시설의 제원·위치,
+  note = 기술사노트(이론·원리·기출 해설), exam4 = 공사 내부 규정(인사·복무·직제·회계·행동강령)과 공사법·농어촌정비법·공공기관운영법 승진시험 문제.
+  예) "○○저수지 제원은?" → ["facility"], "필댐 여유고 기준은?" → ["guide", "note"], "휴직 사유는?" → ["exam4", "law"], "하천점용허가 근거는?" → ["law"].
 - '이전 대화'가 함께 주어지면 현재 질문은 그 대화에 이어지는 후속 질문입니다. "그거", "거기", "그 기준" 같은 말이 가리키는 법령·시설·기술 용어를 이전 대화에서 찾아 laws·keywords·facilities 에 넣으세요.`
 
 /** 질문 → 검색 계획. Claude 호출이 실패하거나 형식이 틀리면 단순 규칙으로 만든다. */
@@ -70,6 +74,7 @@ export async function planSearch(
           keywords: plan.keywords,
           facilities: plan.facilities ?? [],
           complexity: plan.complexity,
+          sources: plan.sources,
         },
         planner: 'llm',
       }

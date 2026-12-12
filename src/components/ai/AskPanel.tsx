@@ -674,7 +674,8 @@ function TurnView({
           )}
         </div>
 
-        {sources.length > 0 && <SourcesBlock sources={sources} open={isLast} />}
+        {/* 답변이 끝나면 서버가 실제로 인용한 근거만 다시 보낸다 — 그 전에는 감춘다 */}
+        {!loading && sources.length > 0 && <SourcesBlock sources={sources} open={isLast} />}
       </section>
     </div>
   )

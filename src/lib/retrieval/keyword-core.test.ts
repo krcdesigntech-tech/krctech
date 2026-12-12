@@ -103,3 +103,8 @@ test('parseSearchPlan: complexity 는 simple/complex 만 읽고 나머지는 버
   assert.equal(parseSearchPlan('{"laws":[],"articles":[],"keywords":["여유고"],"complexity":"simple"}')?.complexity, 'simple')
   assert.equal(parseSearchPlan('{"laws":[],"articles":[],"keywords":["여유고"],"complexity":"easy"}')?.complexity, undefined)
 })
+
+test('parseSearchPlan: sources 는 아는 종류만 남기고, 비면 전부 찾는다(undefined)', () => {
+  assert.deepEqual(parseSearchPlan('{"laws":[],"articles":[],"keywords":["회동"],"sources":["facility","web"]}')?.sources, ['facility'])
+  assert.equal(parseSearchPlan('{"laws":[],"articles":[],"keywords":["회동"],"sources":[]}')?.sources, undefined)
+})
