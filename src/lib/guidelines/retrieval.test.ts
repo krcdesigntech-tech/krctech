@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { excerptAround, facilityContent, facilityMentions, scoreGuideline } from './retrieval'
+import { excerptAround, facilityCandidates, facilityContent, facilityMentions, scoreGuideline } from './retrieval'
 
 test('facilityMentions: 이름 + 종류, 조사·꾸밈말은 뺀다', () => {
   assert.deepEqual(facilityMentions('용천 저수지 총저수량은?'), [{ name: '용천', typeKey: '저수지' }])
@@ -55,4 +55,25 @@ test('facilityContent: 0·빈 값은 빼고 의심 값은 표시', () => {
   assert.match(c, /총저수량: 115\.29 천㎥/)
   assert.doesNotMatch(c, /홍수위/)
   assert.match(c, /제체높이: 160 m \(원자료 확인 필요\)/)
+})
+
+test('facilityCandidates: 끝의 제·종류 말을 뗀 표기와 띄어 쓴 이름', () => {
+  const c = facilityCandidates('연봉2제 제원은?')
+  assert.ok(c.includes('연봉2제'))
+  assert.ok(c.includes('연봉2'))
+  assert.ok(!c.includes('제원'))
+  assert.ok(facilityCandidates('연봉 2제 저수량').includes('연봉2'))
+  assert.ok(facilityCandidates('병산 저수지 제원은?').includes('병산'))
+  assert.ok(!facilityCandidates('양수장 펌프 대수 결정 기준은?').includes('대수'))
+  assert.ok(facilityCandidates('대지양수장의 최대 양수량').includes('대지'))
+})
+
+test('facilityCandidates: 시설을 묻는 말이 없으면 찾지 않는다(검색 계획 시설명은 예외)', () => {
+  assert.deepEqual(facilityCandidates('필댐 여유고 기준은?'), [])
+  assert.ok(facilityCandidates('그럼 그건 언제 만들었어?', ['연봉2제']).includes('연봉2'))
+  // 검색 계획이 시설이 없다고 했으면 이름 + 종류로 적힌 것만
+  assert.deepEqual(facilityCandidates('양수장 펌프 대수 결정 기준은?', []), [])
+  assert.deepEqual(facilityCandidates('병산 저수지 높이는?', []), ['병산'])
+  assert.ok(facilityCandidates('연봉2제 제원은?', []).includes('연봉2'))
+  assert.ok(facilityCandidates('그 저수지 높이는?', ['연봉2 저수지']).includes('연봉2'))
 })

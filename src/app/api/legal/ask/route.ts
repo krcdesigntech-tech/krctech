@@ -15,16 +15,21 @@ import {
   type GuidelineMatch,
 } from '@/lib/guidelines/retrieval'
 import { searchExamNotes, type ExamNoteMatch } from '@/lib/notes/retrieval'
+import { searchExam4, type Exam4Match } from '@/lib/exam4/retrieval'
 import { getUserRole } from '@/lib/supabase/auth'
 import { DAILY_ASK_LIMIT, consumeAsk, refundAsk } from '@/lib/ask/quota'
 
 export const maxDuration = 60
 
-const PROMPT_VERSION = 'ask-v3-law+docs+guide+notes'
+const PROMPT_VERSION = 'ask-v4-chat+law+docs+guide+fac+notes+exam4'
 /** 실무요령 절·시설 근거 수 */
 const GUIDE_MAX_SOURCES = 3
 const NOTE_MAX_SOURCES = 3
-const FACILITY_MAX_SOURCES = 3
+const FACILITY_MAX_SOURCES = 4
+const EXAM4_MAX_SOURCES = 3
+/** 후속 질문에 함께 넘기는 앞선 대화 수와 길이 */
+const HISTORY_TURNS = 4
+const HISTORY_ANSWER_CHARS = 1800
 
 /** 법령명·조문을 지정하지 않은 질문에서 법령 근거로 인정하는 최소 유사도. */
 const LAW_MIN_SIMILARITY = 0.3
@@ -62,7 +67,13 @@ interface DocMatch {
 }
 
 const SYSTEM_PROMPT = `당신은 대한민국 토목 조사설계 실무를 돕는 AI입니다.
-아래에 주어진 '법령 근거'(법제처 조문), '실무요령 근거'(한국농어촌공사 조사설계실무요령), '시설 근거'(공공데이터포털 농업기반시설 시설제원), '기술사노트 근거'(기술사 강의노트 — 이론·기출 정리), '자료 근거'(기관 공용 자료, 사용자가 올린 문서)만 사용해 정확하게 답변합니다.
+아래에 주어진 '법령 근거'(법제처 조문), '실무요령 근거'(한국농어촌공사 조사설계실무요령), '시설 근거'(공공데이터포털 농업기반시설 시설제원), '기술사노트 근거'(기술사 강의노트 — 이론·기출 정리), '3급TEST 근거'(공사 3급 승진시험 사전공개문제 — 공사 규정·법령 문제와 해설), '자료 근거'(기관 공용 자료, 사용자가 올린 문서)만 사용해 정확하게 답변합니다.
+여러 종류의 근거가 함께 주어지면 한쪽만 보지 말고 서로 엮어 답하세요. 예를 들어 시설 제원을 물으면 제원 수치에 더해, 관련 실무요령 기준이나 기술사노트 설명이 근거에 있으면 함께 짚어 주세요.
+
+[대화]
+- 앞선 질문과 답변이 함께 주어지면 지금 질문은 그 대화에 이어지는 후속 질문입니다. "그거", "거기", "그럼 높이는?"처럼 짧게 물어도 앞선 대화에서 가리키는 대상을 이어받아 답하세요.
+- 앞선 답변에서 이미 설명한 내용은 되풀이하지 말고, 새로 물은 부분에 집중하세요.
+- 앞선 답변의 수치도 이번에 주어진 근거나 앞선 답변에 실제로 있었던 것만 쓰세요.
 
 [규칙]
 1. 반드시 제공된 근거에 기반해 답변하세요.
@@ -72,7 +83,9 @@ const SYSTEM_PROMPT = `당신은 대한민국 토목 조사설계 실무를 돕�
 5. 법령과 자료의 내용이 서로 다르면 법령을 우선하고, 다르다는 사실을 알려 주세요.
 5-1. 실무요령을 인용할 때는 편과 절 번호를 함께 적으세요. (예: 〈실무요령 제1편 4.2.1 여유고〉) 실무요령은 설계 기준이며 법령이 아닙니다.
 5-2. 시설 제원은 '시설 근거'의 숫자와 단위를 그대로 쓰고, '원자료 확인 필요'로 표시된 값은 그 사실을 함께 알려 주세요.
+5-2-1. 시설 근거에 이름이 같은 시설이 여러 곳(지역·종류가 다름)이면 어느 시설인지 구분해 각각 정리하거나, 어느 곳을 말하는지 되물어 주세요. 질문의 시설 이름이 근거의 시설명과 표기가 조금 달라도(예: '연봉2제' ↔ '연봉2' 저수지) 같은 시설로 보고 그 사실을 한 줄로 알려 주세요.
 5-3. 기술사노트를 인용할 때는 책과 항목 제목을 함께 적으세요. (예: 〈기술사노트 농어업토목 · 토양수분의 형태 및 특징〉) 기술사노트는 학습용 정리이며, 법령·실무요령과 내용이 다르면 법령·실무요령을 우선하고 다르다는 사실을 알려 주세요.
+5-4. 3급TEST 근거를 인용할 때는 과목과 문제 번호를 함께 적으세요. (예: 〈3급TEST 2026 인사규정 12번〉) 문제의 정답·해설은 학습용이며, 법령 조문과 다르면 법령을 우선하세요.
 6. 수치·기준·대상은 근거 그대로 정확하게 인용하세요.
 7. 한국어로, 실무자가 이해하기 쉽게 답변하세요. 핵심 결론을 먼저 쓰고 근거를 이어서 정리하세요.
 7-1. 굵게(**)는 핵심 결론·기준 수치처럼 꼭 눈에 띄어야 할 짧은 말에만 쓰고, 문장이나 문단 전체를 굵게 쓰지 마세요. 소제목은 ### 를 쓰세요.
@@ -80,13 +93,35 @@ const SYSTEM_PROMPT = `당신은 대한민국 토목 조사설계 실무를 돕�
 
 const SCOPE_LABEL = { shared: '공용 자료', personal: '내 문서' } as const
 
+interface ChatTurn {
+  question: string
+  answer: string
+}
+
+/** 요청 본문의 history 를 검사해 최근 몇 턴만 남긴다. */
+function readHistory(value: unknown): ChatTurn[] {
+  if (!Array.isArray(value)) return []
+  const out: ChatTurn[] = []
+  for (const v of value) {
+    if (!v || typeof v !== 'object') continue
+    const { question, answer } = v as Record<string, unknown>
+    if (typeof question !== 'string' || typeof answer !== 'string') continue
+    const q = question.trim().slice(0, 1000)
+    const a = answer.trim().slice(0, HISTORY_ANSWER_CHARS)
+    if (q && a) out.push({ question: q, answer: a })
+  }
+  return out.slice(-HISTORY_TURNS)
+}
+
 function buildMessages(
   question: string,
   laws: LawMatch[],
   docs: DocMatch[],
   guides: GuidelineMatch[],
   facilities: FacilityMatch[],
-  notes: ExamNoteMatch[]
+  notes: ExamNoteMatch[],
+  exam4: Exam4Match[],
+  history: ChatTurn[]
 ): LlmMessage[] {
   const lawContext = laws.length
     ? laws
@@ -119,11 +154,22 @@ function buildMessages(
     ? `## 시설 근거\n\n${facilities.map((f, i) => `[시설 근거 ${i + 1}: ${f.name} ${f.type_key} · ${f.region}]\n${f.content}`).join('\n\n---\n\n')}\n\n`
     : ''
 
+  const exam4Section = exam4.length
+    ? `## 3급TEST 근거\n\n${exam4.map((x, i) => `[3급TEST 근거 ${i + 1}: ${x.exam_year} ${x.subject_name} ${x.question_num}번]\n${x.content}`).join('\n\n---\n\n')}\n\n`
+    : ''
+
+  // 앞선 대화는 질문·답변 그대로(근거 본문 없이) 넘긴다. 이번 근거는 마지막 질문에만 붙인다.
+  const past: LlmMessage[] = history.flatMap((t) => [
+    { role: 'user' as const, content: t.question },
+    { role: 'assistant' as const, content: t.answer },
+  ])
+
   return [
     { role: 'system', content: SYSTEM_PROMPT },
+    ...past,
     {
       role: 'user',
-      content: `## 법령 근거\n\n${lawContext}\n\n## 실무요령 근거\n\n${guideContext}\n\n${facilitySection}${noteSection}## 자료 근거\n\n${docContext}\n\n## 질문\n\n${question}`,
+      content: `${history.length ? '(앞선 대화에 이어지는 질문입니다. 아래는 이번 질문으로 새로 찾은 근거입니다.)\n\n' : ''}## 법령 근거\n\n${lawContext}\n\n## 실무요령 근거\n\n${guideContext}\n\n${facilitySection}${noteSection}${exam4Section}## 자료 근거\n\n${docContext}\n\n## 질문\n\n${question}`,
     },
   ]
 }
@@ -135,11 +181,15 @@ export async function POST(request: NextRequest) {
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다.' }, { status: 401 })
 
-  const { question } = await request.json()
-  if (!question?.trim()) {
+  const body = await request.json().catch(() => ({}))
+  const question = typeof body.question === 'string' ? body.question : ''
+  if (!question.trim()) {
     return NextResponse.json({ error: '질문을 입력해 주세요.' }, { status: 400 })
   }
   const q = question.trim().slice(0, 2000)
+  const history = readHistory(body.history)
+  /** 검색용 글: 후속 질문이면 바로 앞 질문까지 붙여 대상(시설·법령·용어)을 이어받는다. */
+  const searchText = history.length ? `${history[history.length - 1].question}\n${q}` : q
 
   // 하루 한도(계정당 10회, 한국 시간 0시 기준). 관리자는 제한하지 않는다.
   // 한도 기능을 쓸 수 없는 상태(DB 미업데이트 등)면 질문은 막지 않는다.
@@ -176,15 +226,18 @@ export async function POST(request: NextRequest) {
   let matches: LawMatch[] = []
   let docMatches: DocMatch[] = []
   // 실무요령·시설은 임베딩 없이 낱말로 찾는다(두 검색 방식 공통). 실패하면 빈 목록.
-  let guideKeywords = fallbackPlan(q).keywords
+  let guideKeywords = fallbackPlan(searchText).keywords
+  /** 검색 계획 모델이 뽑은 시설명. 계획 없이 찾으면 undefined(질문 낱말로 찾는다) */
+  let plannedFacilities: string[] | undefined
 
   if (mode === 'keyword') {
     // ── 임베딩 없는 검색 ────────────────────────────────────────────────────
     // 답변 모델이 질문에서 법령명·조문·핵심어를 뽑고, 그 낱말로 조문과 문서를 찾는다.
     // (임베딩 서비스를 쓸 수 없을 때의 경로. RETRIEVAL_MODE / LLM_PROVIDER 로 전환)
     const admin = createAdminClient()
-    const { plan } = await planSearch(q)
+    const { plan, planner } = await planSearch(q, history)
     guideKeywords = plan.keywords.length ? plan.keywords : guideKeywords
+    if (planner === 'llm') plannedFacilities = plan.facilities ?? []
     try {
       matches = await searchLawChunks(admin, plan, LAW_MAX_SOURCES)
     } catch (e) {
@@ -200,7 +253,7 @@ export async function POST(request: NextRequest) {
     // 1) 질문 임베딩 + 법령명/조문 파싱
     let queryEmbedding: number[] = []
     try {
-      queryEmbedding = await embedQuery(q)
+      queryEmbedding = await embedQuery(searchText)
     } catch (e) {
       await refund()
       return NextResponse.json(
@@ -216,7 +269,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await createAdminClient().rpc('match_law_chunks', {
       query_embedding: queryEmbedding,
       match_count: 12,
-      query_text: q,
+      query_text: searchText,
       law_name_filter: lawNameFilter,
       article_filter: parsed.articleRef,
     })
@@ -252,10 +305,11 @@ export async function POST(request: NextRequest) {
   }
 
   const guideDb = createAdminClient()
-  const [guideMatches, facilityMatches, noteMatches] = await Promise.all([
+  const [guideMatches, facilityMatches, noteMatches, exam4Matches] = await Promise.all([
     searchGuidelines(guideDb, guideKeywords, GUIDE_MAX_SOURCES),
-    searchFacilities(guideDb, q, FACILITY_MAX_SOURCES),
+    searchFacilities(guideDb, searchText, FACILITY_MAX_SOURCES, plannedFacilities),
     searchExamNotes(guideDb, guideKeywords, NOTE_MAX_SOURCES),
+    searchExam4(guideDb, guideKeywords, EXAM4_MAX_SOURCES),
   ])
 
   const lawSources = matches.map((m) => ({
@@ -301,19 +355,28 @@ export async function POST(request: NextRequest) {
     title: n.title,
     snippet: n.excerpt.slice(0, 160),
   }))
-  const sources = [...lawSources, ...guideSources, ...facilitySources, ...noteSources, ...docSources]
+  const exam4Sources = exam4Matches.map((x) => ({
+    kind: 'exam4' as const,
+    id: x.id,
+    exam_year: x.exam_year,
+    subject_name: x.subject_name,
+    question_num: x.question_num,
+    snippet: x.question.slice(0, 160),
+  }))
+  const sources = [...lawSources, ...guideSources, ...facilitySources, ...noteSources, ...exam4Sources, ...docSources]
   // 로그에는 개인 문서의 본문을 남기지 않는다(문서가 만료된 뒤에도 내용이 남지 않도록).
   const loggedSources = [
     ...lawSources,
     ...guideSources,
     ...facilitySources,
     ...noteSources,
+    ...exam4Sources,
     ...docSources.map((d) => (d.kind === 'personal' ? { ...d, snippet: undefined } : d)),
   ]
 
   // 3) 스트리밍 답변 + 로깅
   const encoder = new TextEncoder()
-  const messages = buildMessages(q, matches, docMatches, guideMatches, facilityMatches, noteMatches)
+  const messages = buildMessages(q, matches, docMatches, guideMatches, facilityMatches, noteMatches, exam4Matches, history)
   const startedAt = Date.now()
 
   // qa_logs 기록 (자가학습 신호). 실패해도 응답에는 영향 없음.
@@ -327,7 +390,7 @@ export async function POST(request: NextRequest) {
           user_id: user!.id,
           question: q,
           question_hash: sha(q.replace(/\s+/g, '')),
-          parsed,
+          parsed: history.length ? { ...parsed, follow_up: true, history_turns: history.length } : parsed,
           sources: loggedSources,
           source_snapshot: matches.slice(0, 3).map((m) => ({
             law_name: m.law_name,
@@ -344,7 +407,8 @@ export async function POST(request: NextRequest) {
           model_used: 'auto-chain',
           prompt_version: PROMPT_VERSION,
           prompt_hash: sha(SYSTEM_PROMPT),
-          retrieval_count: matches.length + docMatches.length + guideMatches.length + facilityMatches.length + noteMatches.length,
+          retrieval_count:
+            matches.length + docMatches.length + guideMatches.length + facilityMatches.length + noteMatches.length + exam4Matches.length,
           latency_ms: Date.now() - startedAt,
         })
         .select('id')
@@ -362,7 +426,10 @@ export async function POST(request: NextRequest) {
       try {
         send({ type: 'sources', sources })
 
-        if (matches.length === 0 && docMatches.length === 0 && guideMatches.length === 0 && facilityMatches.length === 0 && noteMatches.length === 0) {
+        const noSources =
+          matches.length + docMatches.length + guideMatches.length + facilityMatches.length + noteMatches.length + exam4Matches.length === 0
+        // 후속 질문은 새 근거가 없어도 앞선 대화만으로 답할 수 있다("더 쉽게 설명해줘" 등).
+        if (noSources && history.length === 0) {
           const msg =
             '질문과 관련된 근거를 법령·실무요령·자료에서 찾지 못했습니다. 법령명이나 조문 번호, 설계 기준 용어, 문서에 나오는 용어를 넣어 다시 질문해 보세요.'
           send({ type: 'chunk', content: msg })

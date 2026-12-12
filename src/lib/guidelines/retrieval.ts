@@ -3,7 +3,8 @@
  *
  * 임베딩 없이 낱말로 찾는다(법령 낱말 검색과 같은 계획의 keywords 를 쓴다).
  * 절 본문은 길어서(최대 8만 자) 낱말이 가장 많이 몰린 구간만 잘라 근거로 넣는다.
- * 시설은 질문에 '○○ 저수지'처럼 이름 + 종류가 있을 때만 찾고, 제원은 표 그대로 넘긴다
+ * 시설은 질문이 시설을 묻는 말(제원·저수량·위치 …)을 담고 있을 때 낱말을 시설 이름으로 맞춰 보고
+ * ('연봉2제' → '연봉2' 처럼 끝의 '제'·'지'와 종류 말을 뗀 표기까지), 제원은 표 그대로 넘긴다
  * (모델이 숫자를 지어내지 않도록).
  */
 
@@ -197,24 +198,96 @@ export function facilityContent(f: Facility, columns: Array<[string, string]>): 
   return lines.join('\n')
 }
 
-export async function searchFacilities(db: SupabaseClient, question: string, limit = 3): Promise<FacilityMatch[]> {
-  const mentions = facilityMentions(question)
-  if (!mentions.length) return []
+/** 시설 이름 낱말 끝의 조사 (긴 것부터) */
+const NAME_PARTICLES = ['에서', '으로', '은', '는', '이', '가', '을', '를', '의', '에', '와', '과', '도', '로']
+const TYPE_WORDS = ['양배수장', '양수장', '배수장', '저수지', '취입보', '방조제', '관정', '집수암거']
+/**
+ * 시설을 묻는 질문으로 볼 낱말. 이게 없으면(그리고 시설 종류·검색 계획의 시설명도 없으면)
+ * 질문 속 낱말을 시설 이름으로 찾지 않는다 — '기준', '필댐' 같은 말이 우연히 시설 이름과 겹치는 것을 막는다.
+ */
+const FACILITY_INTENT = /제원|시설|저수량|유역|수혜|만수|제체|제당|제방|홍수위|사수위|양수량|배수량|준공|위치|어디|관리|지사|규모|높이|길이|용량|펌프|월류|언체|심도|마루폭|한발|빈도|형식|구조/
+/** 시설 이름 후보에서 뺄 흔한 말 */
+const NAME_STOP = new Set(['제원', '시설', '시설정보', '위치', '규모', '높이', '길이', '용량', '기준', '방법', '어디', '얼마', '무엇', '알려', '관리', '지사', '정보', '현황', '준공', '준공년도', '연도', '형식', '구조', '저수량', '총저수량', '유효저수량', '유역면적', '수혜면적', '만수면적', '홍수위', '만수위', '사수위', '제체', '제당', '제방', '펌프', '양수량', '배수량', '그럼', '그러면', '그거', '거기', '이곳', '같은', '다른', '전체', '각각', '비교', '차이', '수문', '용수', '배수', '대수', '결정', '설계', '계획', '공사', '사업', '지구'])
+
+function stripParticle(w: string): string {
+  for (const p of NAME_PARTICLES) if (w.length > p.length + 1 && w.endsWith(p)) return w.slice(0, -p.length)
+  return w
+}
+
+/** 낱말 하나에서 나올 수 있는 시설 이름 표기: 그대로, 종류 말 뗀 것, 끝의 '제'·'지' 뗀 것 ('연봉2제' → '연봉2') */
+function nameVariants(w: string): string[] {
+  const out = new Set<string>()
+  const add = (x: string) => {
+    const t = x.trim()
+    if (t.length >= 2 && !NAME_STOP.has(t) && !TYPE_WORDS.includes(t) && !/^\d+$/.test(t)) out.add(t)
+  }
+  add(w)
+  for (const tw of TYPE_WORDS) if (w.endsWith(tw)) add(w.slice(0, -tw.length))
+  for (const base of Array.from(out)) if (/[제지]$/.test(base)) add(base.slice(0, -1))
+  return Array.from(out)
+}
+
+/**
+ * 질문(과 앞선 질문)에서 시설 이름 후보를 만든다.
+ *
+ * - plannerNames 가 배열이면(검색 계획 모델이 대화 맥락을 보고 시설명을 뽑은 경우) 그 이름과,
+ *   질문에 '○○ 저수지'처럼 이름 + 종류로 적힌 것만 쓴다. 흔한 낱말이 시설 이름과 겹치는 것을 막는다.
+ * - undefined 면(검색 계획 없이 찾을 때) 시설을 묻는 말이 있을 때 질문 낱말을 모두 후보로 본다.
+ */
+export function facilityCandidates(text: string, plannerNames?: string[]): string[] {
+  const out = new Set<string>()
+  for (const n of plannerNames ?? []) for (const v of nameVariants(n.replace(/\s+/g, ''))) out.add(v)
+  for (const m of facilityMentions(text)) for (const v of nameVariants(m.name)) out.add(v)
+  const hasIntent = FACILITY_INTENT.test(text) || TYPE_WORDS.some((t) => text.includes(t))
+  const tokens = text
+    .replace(/[「」"'“”‘’()[\]{},.?!:;·~\n]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(stripParticle)
+  if (plannerNames) {
+    // '연봉2제'처럼 한글 + 숫자로 된 낱말은 흔한 말과 겹치지 않으므로 계획에 없어도 후보로 둔다.
+    if (hasIntent) for (const t of tokens) if (/^[가-힣]+\d+[가-힣]?$/.test(t)) for (const v of nameVariants(t)) out.add(v)
+    return Array.from(out).slice(0, 40)
+  }
+  if (!hasIntent) return Array.from(out)
+  tokens.forEach((t, i) => {
+    for (const v of nameVariants(t)) out.add(v)
+    // '연봉 2제'처럼 띄어 쓴 이름(뒤 낱말이 숫자로 시작하거나 '제'·'지'로 끝나는 짧은 말일 때)
+    const next = tokens[i + 1]
+    if (next && next.length <= 4 && (/^\d/.test(next) || /[제지]$/.test(next))) for (const v of nameVariants(t + next)) out.add(v)
+  })
+  return Array.from(out).slice(0, 40)
+}
+
+export async function searchFacilities(
+  db: SupabaseClient,
+  text: string,
+  limit = 3,
+  /** 검색 계획 모델이 뽑은 시설명. 계획 없이 찾을 때는 undefined */
+  plannerNames?: string[]
+): Promise<FacilityMatch[]> {
+  const candidates = facilityCandidates(text, plannerNames)
+  if (!candidates.length) return []
+  // 질문에 적힌 종류(저수지·양수장 …)와 맞는 시설을 앞에 둔다.
+  const typeHints = new Set(facilityMentions(text).map((m) => m.typeKey))
+  for (const tw of TYPE_WORDS) if (text.includes(tw)) typeHints.add(TYPE_KEY[tw])
   try {
-    const { data: types } = await db.from('facility_types').select('key, columns')
-    const columnsOf = new Map(((types ?? []) as Array<{ key: string; columns: Array<[string, string]> }>).map((t) => [t.key, t.columns]))
-    const found: Facility[] = []
-    for (const { name, typeKey } of mentions) {
-      const { data } = await db
+    const [{ data: types }, { data }] = await Promise.all([
+      db.from('facility_types').select('key, columns'),
+      db
         .from('facilities')
         .select('code, type_key, name, addr, sido, sgg, completed_year, source_kind, sub_kind, branch, tel, specs')
-        .eq('type_key', typeKey)
-        .eq('name', name)
+        .in('name', candidates)
         .is('retired_at', null)
-        .limit(limit)
-      for (const f of (data ?? []) as Facility[]) if (!found.some((x) => x.code === f.code)) found.push(f)
-    }
-    return found.slice(0, limit).map((f) => ({
+        .limit(30),
+    ])
+    const columnsOf = new Map(((types ?? []) as Array<{ key: string; columns: Array<[string, string]> }>).map((t) => [t.key, t.columns]))
+    const rank = (f: Facility) =>
+      (typeHints.has(f.type_key) ? 0 : 10) + candidates.indexOf(f.name) / 100 - f.name.length / 1000
+    const found = ((data ?? []) as Facility[]).sort((a, b) => rank(a) - rank(b))
+    // 종류를 말했으면 그 종류만(맞는 게 있을 때)
+    const typed = typeHints.size ? found.filter((f) => typeHints.has(f.type_key)) : []
+    return (typed.length ? typed : found).slice(0, limit).map((f) => ({
       code: f.code,
       name: f.name,
       type_key: f.type_key,

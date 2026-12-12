@@ -26,7 +26,13 @@ test('parseSearchPlan: 코드펜스·설명이 섞여도 JSON 을 읽고 정리�
     laws: ['매장유산 보호 및 조사에 관한 법률'],
     articles: ['제6조'],
     keywords: ['지표조사', '매장유산'],
+    facilities: [],
   })
+})
+
+test('parseSearchPlan: 시설 이름만 있어도 계획으로 쓴다', () => {
+  const plan = parseSearchPlan('{"laws":[],"articles":[],"keywords":[],"facilities":["연봉2제"]}')
+  assert.deepEqual(plan?.facilities, ['연봉2제'])
 })
 
 test('parseSearchPlan: 형식이 틀리면 null', () => {

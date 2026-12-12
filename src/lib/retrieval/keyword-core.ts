@@ -25,6 +25,8 @@ export interface SearchPlan {
   articles: string[]
   /** 조문 본문에 그대로 나올 법한 낱말 */
   keywords: string[]
+  /** 질문이 가리키는 농업기반시설 이름 (앞선 대화에서 이어받은 것 포함). 없으면 빈 배열 */
+  facilities?: string[]
 }
 
 const MAX_LAWS = 5
@@ -58,12 +60,14 @@ export function parseSearchPlan(raw: string): SearchPlan | null {
   const articles = cleanList(obj.articles, MAX_ARTICLES, 3)
   const keywords = cleanList(obj.keywords, MAX_KEYWORDS, 2)
   if (!laws || !articles || !keywords) return null
+  const facilities = cleanList(obj.facilities ?? [], 3, 2) ?? []
   const plan = {
     laws,
     articles: articles.map((a) => a.replace(/\s+/g, '')),
     keywords,
+    facilities,
   }
-  return plan.laws.length + plan.keywords.length === 0 ? null : plan
+  return plan.laws.length + plan.keywords.length + plan.facilities.length === 0 ? null : plan
 }
 
 const ARTICLE = /제\s*\d+\s*조(?:의\s*\d+)?/g

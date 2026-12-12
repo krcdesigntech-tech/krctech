@@ -20,26 +20,37 @@ import {
   type SearchPlan,
 } from './keyword-core'
 
-const PLAN_PROMPT = `당신은 대한민국 토목 조사설계 관계법령과 설계기준(한국농어촌공사 조사설계실무요령) 검색을 돕습니다.
-사용자 질문에 답하려면 법령·실무요령 데이터베이스에서 무엇을 찾아야 하는지 검색 계획을 만드세요.
+const PLAN_PROMPT = `당신은 대한민국 토목 조사설계 관계법령, 설계기준(한국농어촌공사 조사설계실무요령), 농업기반시설 시설제원, 기술사 강의노트, 공사 3급 승진시험 문제(공사 규정·법령) 검색을 돕습니다.
+사용자 질문에 답하려면 이 데이터베이스들에서 무엇을 찾아야 하는지 검색 계획을 만드세요.
 
 다음 JSON 객체 하나만 출력하세요. 설명·코드펜스 금지.
-{"laws": ["관련 법령의 정식 이름"], "articles": ["제9조"], "keywords": ["조문에 그대로 나올 낱말"]}
+{"laws": ["관련 법령의 정식 이름"], "articles": ["제9조"], "keywords": ["조문에 그대로 나올 낱말"], "facilities": ["시설 이름"]}
 
 규칙
 - laws: 질문에 답이 들어 있을 법령의 정식 명칭. 법률과 함께 시행령·시행규칙도 필요하면 넣으세요. 최대 5개.
 - articles: 질문이 조문 번호를 직접 물었을 때만. 없으면 빈 배열.
 - keywords: 법령 조문 본문에 글자 그대로 나올 가능성이 높은 명사(법률 용어). 질문의 일상 표현은 법령 용어로 바꾸고, 같은 뜻의 다른 표기도 넣으세요. 2~12자, 최대 8개. "대상", "절차", "근거"처럼 어디에나 나오는 말은 빼세요.
 - 설계 기준(여유고, 설계홍수량, 계획기준강우 등)을 묻는 질문이면 실무요령 본문에 나올 기술 용어를 keywords 에 넣으세요. 이때 laws 는 비워도 됩니다.
-- 사용자가 올린 문서에 대한 질문 같으면 그 문서에 나올 낱말을 keywords 에 넣으세요.`
+- 사용자가 올린 문서에 대한 질문 같으면 그 문서에 나올 낱말을 keywords 에 넣으세요.
+- facilities: 질문이 특정 저수지·양배수장·취입보·방조제·관정 등 시설의 제원·위치를 물으면 그 시설 이름(질문에 적힌 표기 그대로, 예: "연봉2제", "병산 저수지"). 없으면 빈 배열. 최대 3개.
+- '이전 대화'가 함께 주어지면 현재 질문은 그 대화에 이어지는 후속 질문입니다. "그거", "거기", "그 기준" 같은 말이 가리키는 법령·시설·기술 용어를 이전 대화에서 찾아 laws·keywords·facilities 에 넣으세요.`
 
 /** 질문 → 검색 계획. Claude 호출이 실패하거나 형식이 틀리면 단순 규칙으로 만든다. */
-export async function planSearch(question: string): Promise<{ plan: SearchPlan; planner: 'llm' | 'fallback' }> {
+export async function planSearch(
+  question: string,
+  /** 같은 대화의 앞선 질문·답변 (후속 질문일 때) */
+  context: Array<{ question: string; answer: string }> = []
+): Promise<{ plan: SearchPlan; planner: 'llm' | 'fallback' }> {
+  const userContent = context.length
+    ? `## 이전 대화\n\n${context
+        .map((t) => `질문: ${t.question}\n답변 요약: ${t.answer.slice(0, 300)}`)
+        .join('\n\n')}\n\n## 현재 질문\n\n${question}`
+    : question
   try {
     const raw = await generateText(
       [
         { role: 'system', content: PLAN_PROMPT },
-        { role: 'user', content: question },
+        { role: 'user', content: userContent },
       ],
       400
     )
@@ -52,6 +63,7 @@ export async function planSearch(question: string): Promise<{ plan: SearchPlan; 
           laws: Array.from(new Set([...plan.laws, ...basic.laws])).slice(0, 6),
           articles: Array.from(new Set([...plan.articles, ...basic.articles])).slice(0, 3),
           keywords: plan.keywords,
+          facilities: plan.facilities ?? [],
         },
         planner: 'llm',
       }
