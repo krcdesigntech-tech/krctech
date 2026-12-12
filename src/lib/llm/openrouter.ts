@@ -15,7 +15,7 @@ import {
   OPENROUTER_RETRY_WAIT_MS,
 } from './openrouter-models'
 import { GROQ_BASE, GROQ_MODELS } from './groq-models'
-import { claudeStream, claudeText, isClaudeEnabled } from './anthropic'
+import { claudeStream, claudeText, isClaudeEnabled, type ClaudeTier } from './anthropic'
 
 export type LlmMessage = {
   role: 'user' | 'assistant' | 'system'
@@ -79,11 +79,13 @@ function chain(): Array<{ p: Provider; model: string }> {
  */
 export async function* generateStream(
   messages: LlmMessage[],
-  maxTokens = 1024
+  maxTokens = 1024,
+  /** Claude 엔진일 때 모델 단계(fast=Haiku, smart=Sonnet). 다른 엔진은 무시 */
+  tier: ClaudeTier = 'smart'
 ): AsyncGenerator<string> {
   // LLM_PROVIDER=claude 이면 Claude 엔진 사용 (변수 제거 시 기존 체인으로 복귀).
   if (isClaudeEnabled()) {
-    yield* claudeStream(messages, maxTokens)
+    yield* claudeStream(messages, maxTokens, tier)
     return
   }
   const combos = chain()
@@ -158,8 +160,12 @@ async function* parseSseStream(body: ReadableStream<Uint8Array>): AsyncGenerator
 }
 
 /** 비스트리밍 누적 텍스트. 동일 제공자 체인 사용. */
-export async function generateText(messages: LlmMessage[], maxTokens = 1024): Promise<string> {
-  if (isClaudeEnabled()) return claudeText(messages, maxTokens)
+export async function generateText(
+  messages: LlmMessage[],
+  maxTokens = 1024,
+  tier: ClaudeTier = 'smart'
+): Promise<string> {
+  if (isClaudeEnabled()) return claudeText(messages, maxTokens, tier)
   const combos = chain()
   if (!combos.length) throw new Error('생성 제공자 키가 없습니다 (GROQ_API_KEY / OPENROUTER_API_KEY).')
   let lastErr = 'unknown'

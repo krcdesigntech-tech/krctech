@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { embedQuery } from '@/lib/llm/hf-embeddings'
 import { generateStream, type LlmMessage } from '@/lib/llm/openrouter'
+import { claudeModelName, isClaudeEnabled, type ClaudeTier } from '@/lib/llm/anthropic'
 import { parseLegalQuery } from '@/lib/law/query-parser'
 import { resolveCanonicalName } from '@/lib/law/name-canonicalizer'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -229,6 +230,8 @@ export async function POST(request: NextRequest) {
   let guideKeywords = fallbackPlan(searchText).keywords
   /** 검색 계획 모델이 뽑은 시설명. 계획 없이 찾으면 undefined(질문 낱말로 찾는다) */
   let plannedFacilities: string[] | undefined
+  /** 답변 모델 단계. 검색 계획이 '단순'으로 본 질문만 빠른 모델(Haiku)로 답한다. */
+  let tier: ClaudeTier = 'smart'
 
   if (mode === 'keyword') {
     // ── 임베딩 없는 검색 ────────────────────────────────────────────────────
@@ -238,6 +241,7 @@ export async function POST(request: NextRequest) {
     const { plan, planner } = await planSearch(q, history)
     guideKeywords = plan.keywords.length ? plan.keywords : guideKeywords
     if (planner === 'llm') plannedFacilities = plan.facilities ?? []
+    if (planner === 'llm' && plan.complexity === 'simple') tier = 'fast'
     try {
       matches = await searchLawChunks(admin, plan, LAW_MAX_SOURCES)
     } catch (e) {
@@ -403,8 +407,8 @@ export async function POST(request: NextRequest) {
           error_code: errorCode ?? null,
           embedding_provider: mode === 'keyword' ? 'none' : 'huggingface',
           embedding_model: mode === 'keyword' ? 'keyword-search' : 'BAAI/bge-m3',
-          generation_provider: 'groq+openrouter',
-          model_used: 'auto-chain',
+          generation_provider: isClaudeEnabled() ? 'anthropic' : 'groq+openrouter',
+          model_used: isClaudeEnabled() ? claudeModelName(tier) : 'auto-chain',
           prompt_version: PROMPT_VERSION,
           prompt_hash: sha(SYSTEM_PROMPT),
           retrieval_count:
@@ -439,9 +443,19 @@ export async function POST(request: NextRequest) {
         }
 
         let fullAnswer = ''
-        for await (const token of generateStream(messages)) {
-          fullAnswer += token
-          send({ type: 'chunk', content: token })
+        try {
+          for await (const token of generateStream(messages, 1024, tier)) {
+            fullAnswer += token
+            send({ type: 'chunk', content: token })
+          }
+        } catch (e) {
+          // 빠른 모델이 한 글자도 내지 못하고 실패(거절·빈 응답 등)하면 기본 모델로 한 번 더.
+          if (tier !== 'fast' || fullAnswer) throw e
+          tier = 'smart'
+          for await (const token of generateStream(messages, 1024, tier)) {
+            fullAnswer += token
+            send({ type: 'chunk', content: token })
+          }
         }
         const qaLogId = await logQa(fullAnswer, 'success')
         send({ type: 'done', qaLogId, remaining })

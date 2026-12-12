@@ -27,6 +27,8 @@ export interface SearchPlan {
   keywords: string[]
   /** 질문이 가리키는 농업기반시설 이름 (앞선 대화에서 이어받은 것 포함). 없으면 빈 배열 */
   facilities?: string[]
+  /** 답변 난이도. simple 이면 빠른 모델로 답한다. 모르면 complex */
+  complexity?: 'simple' | 'complex'
 }
 
 const MAX_LAWS = 5
@@ -61,13 +63,14 @@ export function parseSearchPlan(raw: string): SearchPlan | null {
   const keywords = cleanList(obj.keywords, MAX_KEYWORDS, 2)
   if (!laws || !articles || !keywords) return null
   const facilities = cleanList(obj.facilities ?? [], 3, 2) ?? []
-  const plan = {
+  const plan: SearchPlan = {
     laws,
     articles: articles.map((a) => a.replace(/\s+/g, '')),
     keywords,
     facilities,
   }
-  return plan.laws.length + plan.keywords.length + plan.facilities.length === 0 ? null : plan
+  if (obj.complexity === 'simple' || obj.complexity === 'complex') plan.complexity = obj.complexity
+  return plan.laws.length + plan.keywords.length + facilities.length === 0 ? null : plan
 }
 
 const ARTICLE = /제\s*\d+\s*조(?:의\s*\d+)?/g

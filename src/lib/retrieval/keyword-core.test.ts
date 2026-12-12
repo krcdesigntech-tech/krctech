@@ -98,3 +98,8 @@ test('scoreChunk: 조 제목에 중심 낱말이 있는 조문이 낱말만 많�
 test('escapeLike: LIKE 특수문자를 문자 그대로 찾도록 처리', () => {
   assert.equal(escapeLike('100%_확정\\'), '100\\%\\_확정\\\\')
 })
+
+test('parseSearchPlan: complexity 는 simple/complex 만 읽고 나머지는 버린다', () => {
+  assert.equal(parseSearchPlan('{"laws":[],"articles":[],"keywords":["여유고"],"complexity":"simple"}')?.complexity, 'simple')
+  assert.equal(parseSearchPlan('{"laws":[],"articles":[],"keywords":["여유고"],"complexity":"easy"}')?.complexity, undefined)
+})

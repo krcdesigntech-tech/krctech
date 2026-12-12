@@ -10,17 +10,24 @@
  *   ANTHROPIC_API_KEY            API 키 (없으면 CLAUDE321 → CLAUDE123 순으로 사용)
  *   CLAUDE_EFFORT                low | medium | high | xhigh | max (기본 medium)
  *
- * 모델은 claude-sonnet-5-5 로 고정한다. 환경 변수로 바꾸지 않는다.
+ * 모델은 두 단계로 고정한다(환경 변수로 바꾸지 않는다).
+ *   smart  claude-sonnet-5-5  기본값. 여러 근거를 엮는 답변·판단·계산
+ *   fast   claude-haiku-5-5   단순 조회(시설 제원 하나, 용어 뜻 하나)와 검색 계획 JSON
+ * 호출부가 tier 를 넘기지 않으면 smart 를 쓴다.
  */
 
 import Anthropic from '@anthropic-ai/sdk'
 import type { LlmMessage } from './openrouter'
 
-/** 모든 Claude 호출이 쓰는 모델. */
+/** 기본(복잡한 질문) 모델 */
 export const CLAUDE_MODEL = 'claude-sonnet-5-5'
+/** 단순 질문·검색 계획용 모델 */
+export const CLAUDE_FAST_MODEL = 'claude-haiku-5-5'
 
-export function claudeModelName(): string {
-  return CLAUDE_MODEL
+export type ClaudeTier = 'fast' | 'smart'
+
+export function claudeModelName(tier: ClaudeTier = 'smart'): string {
+  return tier === 'fast' ? CLAUDE_FAST_MODEL : CLAUDE_MODEL
 }
 
 type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -71,27 +78,33 @@ function toClaude(messages: LlmMessage[]): {
  * 공통 요청 파라미터.
  * - thinking 은 Sonnet 5.5 에서 기본 adaptive 이고, 깊이는 effort 로 조절한다.
  * - thinking 토큰도 max_tokens 에 포함되므로 호출부 값(기본 1024)보다 넉넉히 잡는다.
- * - 안전 분류기 거절 시 서버 측 fallback 모델로 자동 재시도(fallbacks: "default").
+ * - Sonnet 은 안전 분류기 거절 시 서버 측 fallback 모델로 자동 재시도(fallbacks: "default").
+ *   Haiku 5.5 는 서버 측 fallback 이 없어 보내지 않는다(거절되면 호출부가 오류로 처리).
  */
-function params(messages: LlmMessage[], maxTokens: number, defaultEffort: Effort) {
+function params(messages: LlmMessage[], maxTokens: number, defaultEffort: Effort, tier: ClaudeTier) {
   const { system, messages: msgs } = toClaude(messages)
   return {
-    model: claudeModelName(),
+    model: claudeModelName(tier),
     max_tokens: Math.max(maxTokens, 16000),
     ...(system ? { system } : {}),
     messages: msgs,
     output_config: { effort: effort(defaultEffort) },
-    betas: ['server-side-fallback-2026-07-01'] as Anthropic.Beta.AnthropicBeta[],
-    fallbacks: 'default' as const,
+    ...(tier === 'smart'
+      ? {
+          betas: ['server-side-fallback-2026-07-01'] as Anthropic.Beta.AnthropicBeta[],
+          fallbacks: 'default' as const,
+        }
+      : {}),
   }
 }
 
 /** 스트리밍 생성: 텍스트 델타만 내보낸다. */
 export async function* claudeStream(
   messages: LlmMessage[],
-  maxTokens = 1024
+  maxTokens = 1024,
+  tier: ClaudeTier = 'smart'
 ): AsyncGenerator<string> {
-  const stream = getClient().beta.messages.stream(params(messages, maxTokens, 'medium'))
+  const stream = getClient().beta.messages.stream(params(messages, maxTokens, 'medium', tier))
   let yielded = false
   for await (const event of stream) {
     if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
@@ -107,8 +120,12 @@ export async function* claudeStream(
 }
 
 /** 비스트리밍 생성(판정·JSON 용). 기본 effort 는 low. */
-export async function claudeText(messages: LlmMessage[], maxTokens = 1024): Promise<string> {
-  const stream = getClient().beta.messages.stream(params(messages, maxTokens, 'low'))
+export async function claudeText(
+  messages: LlmMessage[],
+  maxTokens = 1024,
+  tier: ClaudeTier = 'smart'
+): Promise<string> {
+  const stream = getClient().beta.messages.stream(params(messages, maxTokens, 'low', tier))
   const final = await stream.finalMessage()
   if (final.stop_reason === 'refusal') throw new Error('Claude가 이 요청에 대한 답변을 거절했습니다.')
   const text = final.content
