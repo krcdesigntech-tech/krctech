@@ -12,6 +12,13 @@ interface State {
   stats: Record<string, unknown>
 }
 
+/** 서버·브라우저 로캘 차이로 화면이 어긋나지 않도록 직접 만든다(한국 시각) */
+function kstStamp(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + 9 * 3600 * 1000)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getUTCFullYear()}.${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`
+}
+
 const LABEL: Record<string, string> = { guidelines: '실무요령', facilities: '시설정보' }
 
 /** 관리자 화면: 실무요령·시설정보 동기화 상태와 '지금 동기화' */
@@ -42,7 +49,7 @@ export function GuidelineSyncCard({ states }: { states: State[] }) {
   }
 
   return (
-    <div className="bg-white rounded-card border border-gray-200 p-6 mb-6">
+    <div className="bg-white rounded-card border border-gray-200 p-4 md:p-6 mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <h2 className="text-base font-semibold text-gray-900">실무요령·시설정보 동기화</h2>
         <div className="flex gap-2">
@@ -65,35 +72,25 @@ export function GuidelineSyncCard({ states }: { states: State[] }) {
           </button>
         </div>
       </div>
-      <table className="w-full text-sm">
-        <thead className="text-gray-600">
-          <tr>
-            <th scope="col" className="py-1.5 text-left font-medium">자료</th>
-            <th scope="col" className="py-1.5 text-left font-medium">원본 버전</th>
-            <th scope="col" className="py-1.5 text-left font-medium">마지막 동기화</th>
-            <th scope="col" className="py-1.5 text-left font-medium">내용</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-200">
-          {['guidelines', 'facilities'].map((src) => {
-            const s = states.find((x) => x.source === src)
-            return (
-              <tr key={src}>
-                <th scope="row" className="py-2 text-left font-medium text-gray-900">{LABEL[src]}</th>
-                <td className="py-2 text-gray-700 tabular-nums">{s?.version ?? '-'}</td>
-                <td className="py-2 text-gray-700">{s ? new Date(s.synced_at).toLocaleString('ko-KR') : '아직 없음'}</td>
-                <td className="py-2 text-gray-700">
-                  {s
-                    ? src === 'guidelines'
-                      ? `절 ${s.stats.sections ?? '-'} · 표 ${s.stats.tables ?? '-'} · 용어 ${s.stats.terms ?? '-'}`
-                      : `시설 ${s.stats.facilities ?? '-'}곳`
-                    : '-'}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <ul className="divide-y divide-gray-200 text-sm">
+        {['guidelines', 'facilities'].map((src) => {
+          const s = states.find((x) => x.source === src)
+          return (
+            <li key={src} className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-0.5 py-2 sm:grid-cols-[6rem_8rem_12rem_1fr]">
+              <span className="row-span-3 font-medium text-gray-900 sm:row-span-1">{LABEL[src]}</span>
+              <span className="text-gray-700 tabular-nums">버전 {s?.version ?? '-'}</span>
+              <span className="text-gray-700">{s ? kstStamp(s.synced_at) : '아직 없음'}</span>
+              <span className="text-gray-700">
+                {s
+                  ? src === 'guidelines'
+                    ? `절 ${s.stats.sections ?? '-'} · 표 ${s.stats.tables ?? '-'} · 용어 ${s.stats.terms ?? '-'}`
+                    : `시설 ${s.stats.facilities ?? '-'}곳`
+                  : '-'}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
       {message && (
         <p role="status" className="mt-3 text-sm text-gray-800">
           {message}

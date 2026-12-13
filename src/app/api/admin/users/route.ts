@@ -26,7 +26,7 @@ export async function GET() {
 
   const { data: profiles, error } = await serviceClient
     .from('profiles')
-    .select('id, full_name, email, role, department, avatar_url, created_at')
+    .select('id, full_name, email, role, department, avatar_url, created_at, company_id, access_status')
     .order('created_at', { ascending: false })
 
   if (error) return NextResponse.json({ error: '사용자 목록을 불러오지 못했습니다.' }, { status: 500 })

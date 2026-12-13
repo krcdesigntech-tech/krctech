@@ -5,7 +5,6 @@ export const dynamic = 'force-dynamic'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronDown } from 'lucide-react'
 import Link from 'next/link'
-import Image from 'next/image'
 
 interface UserRow {
   id: string
@@ -16,6 +15,8 @@ interface UserRow {
   avatar_url: string | null
   created_at: string
   last_login: string | null
+  company_id: string | null
+  access_status: 'pending' | 'verified' | null
 }
 
 const ROLE_COLORS: Record<string, string> = {
@@ -61,17 +62,19 @@ export default function AdminUsersPage() {
 
   function formatDate(iso: string | null) {
     if (!iso) return '없음'
-    return new Date(iso).toLocaleDateString('ko-KR', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
+    return new Date(iso).toLocaleString('ko-KR', {
+      timeZone: 'Asia/Seoul',
+      year: '2-digit',
+      month: 'numeric',
+      day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      hour12: false,
     })
   }
 
   return (
-    <div className="p-8 max-w-[1160px]">
+    <div className="mx-auto max-w-[1160px] px-4 py-5 md:p-8">
       <div className="mb-6">
         <Link
           href="/admin"
@@ -80,8 +83,8 @@ export default function AdminUsersPage() {
           <ArrowLeft size={14} />
           관리자 패널
         </Link>
-        <h1 className="text-2xl font-bold text-gray-900">사용자 관리</h1>
-        <p className="text-sm text-gray-500 mt-1">전체 사용자 목록 및 권한 관리</p>
+        <h1 className="text-xl font-bold text-gray-900 md:text-2xl">사용자 관리</h1>
+        <p className="text-sm text-gray-600 mt-1">이름을 누르면 그 사람의 접속·질문 기록을 볼 수 있습니다</p>
       </div>
 
       {error && (
@@ -92,93 +95,108 @@ export default function AdminUsersPage() {
 
       <div className="bg-white rounded-card border border-gray-200 overflow-hidden">
         {loading ? (
-          <div className="p-12 text-center text-sm text-gray-400">불러오는 중...</div>
+          <div className="p-12 text-center text-sm text-gray-600">불러오는 중...</div>
+        ) : users.length === 0 ? (
+          <div className="p-12 text-center text-sm text-gray-600">사용자가 없습니다.</div>
         ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-100 bg-gray-50">
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  사용자
-                </th>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  부서
-                </th>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  권한
-                </th>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  마지막 로그인
-                </th>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  가입일
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
+          <>
+            {/* 휴대폰: 카드 목록 */}
+            <ul className="divide-y divide-gray-100 md:hidden">
               {users.map((user) => (
-                <tr key={user.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      {user.avatar_url ? (
-                        <Image
-                          src={user.avatar_url}
-                          alt={user.full_name ?? ''}
-                          width={32}
-                          height={32}
-                          className="rounded-full"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-primary-light flex items-center justify-center">
-                          <span className="text-xs font-bold text-primary">
-                            {(user.full_name ?? user.email)[0].toUpperCase()}
-                          </span>
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-sm font-medium text-gray-900">{user.full_name ?? '-'}</p>
-                        <p className="text-xs text-gray-500">{user.email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4 text-sm text-gray-600">{user.department ?? '-'}</td>
-                  <td className="px-5 py-4">
-                    <div className="relative inline-block">
-                      <select
-                        value={user.role}
-                        onChange={(e) =>
-                          handleRoleChange(user.id, e.target.value as 'engineer' | 'manager' | 'admin')
-                        }
-                        disabled={updating === user.id}
-                        className={`appearance-none pl-2.5 pr-7 py-1 text-xs font-medium rounded-full cursor-pointer border-0 focus:ring-2 focus:ring-primary/30 focus:outline-none ${ROLE_COLORS[user.role]}`}
-                      >
-                        <option value="engineer">일반</option>
-                        <option value="manager">매니저</option>
-                        <option value="admin">관리자</option>
-                      </select>
-                      <ChevronDown
-                        size={12}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none opacity-60"
-                      />
-                    </div>
-                    {updating === user.id && (
-                      <span className="ml-2 text-xs text-gray-400">변경 중...</span>
-                    )}
-                  </td>
-                  <td className="px-5 py-4 text-sm text-gray-500">{formatDate(user.last_login)}</td>
-                  <td className="px-5 py-4 text-sm text-gray-500">{formatDate(user.created_at)}</td>
-                </tr>
+                <li key={user.id} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <Link href={`/admin/users/${user.id}`} className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-medium text-gray-900">{user.full_name ?? user.email}</span>
+                        <Status user={user} />
+                      </p>
+                      <p className="truncate text-xs text-gray-800">{companyAccount(user) ?? '회사 계정 없음'}</p>
+                      <p className="truncate text-xs text-gray-600">{user.email}</p>
+                    </Link>
+                    <RoleSelect user={user} updating={updating} onChange={handleRoleChange} />
+                  </div>
+                  <p className="mt-1 text-[11px] text-gray-600">
+                    마지막 로그인 {formatDate(user.last_login)} · 가입 {formatDate(user.created_at)}
+                  </p>
+                </li>
               ))}
-              {users.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-gray-400">
-                    사용자가 없습니다.
-                  </td>
+            </ul>
+
+            {/* 넓은 화면: 표 */}
+            <table className="hidden w-full md:table">
+              <thead>
+                <tr className="border-b border-gray-100 bg-gray-50 text-left text-xs font-semibold text-gray-600">
+                  <th className="px-5 py-3">사용자</th>
+                  <th className="px-5 py-3">회사 계정</th>
+                  <th className="px-5 py-3">권한</th>
+                  <th className="px-5 py-3">마지막 로그인</th>
+                  <th className="px-5 py-3">가입일</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {users.map((user) => (
+                  <tr key={user.id} className="hover:bg-gray-50 transition-colors">
+                    <td className="px-5 py-3">
+                      <Link href={`/admin/users/${user.id}`} className="block hover:underline">
+                        <p className="text-sm font-medium text-gray-900">{user.full_name ?? '-'}</p>
+                        <p className="text-xs text-gray-600">{user.email}</p>
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3 text-sm text-gray-800">
+                      <div className="flex items-center gap-1.5">
+                        <span>{companyAccount(user) ?? '-'}</span>
+                        <Status user={user} />
+                      </div>
+                    </td>
+                    <td className="px-5 py-3">
+                      <RoleSelect user={user} updating={updating} onChange={handleRoleChange} />
+                    </td>
+                    <td className="px-5 py-3 text-sm text-gray-600">{formatDate(user.last_login)}</td>
+                    <td className="px-5 py-3 text-sm text-gray-600">{formatDate(user.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
       </div>
+    </div>
+  )
+}
+
+function companyAccount(u: UserRow): string | null {
+  return u.company_id ? `${u.company_id}@ekr.or.kr` : null
+}
+
+function Status({ user }: { user: UserRow }) {
+  if (user.role === 'admin' || user.access_status === 'verified')
+    return <span className="shrink-0 rounded-full bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-800">본인확인</span>
+  return <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">확인 전</span>
+}
+
+function RoleSelect({
+  user,
+  updating,
+  onChange,
+}: {
+  user: UserRow
+  updating: string | null
+  onChange: (id: string, role: 'engineer' | 'manager' | 'admin') => void
+}) {
+  return (
+    <div className="relative inline-flex shrink-0 items-center">
+      <select
+        aria-label={`${user.full_name ?? user.email} 권한`}
+        value={user.role}
+        onChange={(e) => onChange(user.id, e.target.value as 'engineer' | 'manager' | 'admin')}
+        disabled={updating === user.id}
+        className={`appearance-none pl-2.5 pr-7 py-1 text-xs font-medium rounded-full cursor-pointer border-0 focus:ring-2 focus:ring-primary/30 focus:outline-none ${ROLE_COLORS[user.role]}`}
+      >
+        <option value="engineer">일반</option>
+        <option value="manager">매니저</option>
+        <option value="admin">관리자</option>
+      </select>
+      <ChevronDown size={12} className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none opacity-60" />
     </div>
   )
 }
