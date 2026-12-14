@@ -72,3 +72,11 @@ Unlisted 배포는 신청하지 않기로 함(2026-12-02 결정 — KRC 글로�
 2. 12명 이상 참여·14일 유지 뒤 프로덕션 액세스 신청.
 
 화면 캡처 원본: `~/Desktop/농공노트_스토어/screenshots/` (심사용 계정으로 만든 실제 화면).
+
+## 1.0.3 (빌드 5) — 2026-12-14, 첫 로딩 화면
+
+- 바뀐 것: 시작 화면 그림과 같은 디자인의 웹 로딩 화면(진행 막대)이 이어받고, 첫 화면이 준비되면 사라진다.
+  앱은 그 신호(`__krcBootOverlay`)를 받으면 네이티브 스플래시를 바로 걷는다(MainActivity·SceneDelegate).
+- Android: 비공개 테스트(Alpha)에 5 (1.0.3) 업로드, 게시 개요에서 검토로 전송("검토 중인 변경사항"). AAB `~/Desktop/농공노트_스토어/nonggongnote-1.0.3-5.aab`.
+- iOS: 1.0.3 (5) App Store Connect 업로드 완료(xcodebuild). 버전 1.0.3 만들기·빌드 연결·심사 제출은
+  Chrome 의 App Store Connect 가 로그아웃 상태라 남음.
