@@ -408,3 +408,178 @@ body {
   border-color: #d7cec0;
 }
 .note-body [data-recall-hidden="true"] { display: none !important; }
+
+/* ── 첫 로딩 화면(부팅 스플래시) ─────────────────────────────────────────────
+   앱 시작 화면 그림(mobile/scripts/render-assets.mjs splashHtml, 2732×2732)과 같은 배치를 같은 비율로 그린다.
+   그림은 화면을 꽉 채우도록(cover) 늘어나므로 1 원본 픽셀 = max(100vw,100vh)/2732 (--bs-u).
+   그래서 네이티브 스플래시가 걷힐 때 글자·아이콘이 한 픽셀도 움직이지 않는다. 진행 막대만 더해진다.
+   스크립트가 막혀도 화면을 가리지 않도록 12초 뒤 CSS 만으로도 사라진다. */
+html[data-boot-splash="off"] .boot-splash { display: none; }
+.boot-splash {
+  --bs-u: calc(max(100vw, 100vh) / 2732);
+  --bs-bg: #FAF9F5;
+  --bs-grid: rgba(169, 88, 62, 0.065);
+  --bs-glow: rgba(204, 120, 92, 0.14);
+  --bs-tile-shadow: 0 calc(30 * var(--bs-u)) calc(68 * var(--bs-u)) calc(-18 * var(--bs-u)) rgba(138, 71, 50, 0.22),
+    0 calc(10 * var(--bs-u)) calc(24 * var(--bs-u)) calc(-8 * var(--bs-u)) rgba(20, 20, 19, 0.06);
+  --bs-title: #141413;
+  --bs-rule: linear-gradient(90deg, #CC785C 0%, #A9583E 100%);
+  --bs-tagline: #3D3D3A;
+  --bs-accent: #A9583E;
+  --bs-chip-bg: #F4EFE6;
+  --bs-chip-border: #E5DDD1;
+  --bs-chip-text: #55534E;
+  --bs-footer: #8A857A;
+  --bs-track: rgba(169, 88, 62, 0.14);
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  background: var(--bs-bg);
+  font-family: 'Paperlogy', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  opacity: 1;
+  transition: opacity 300ms ease-out;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: bs-failsafe 0s linear 12s forwards;
+}
+.boot-splash.leaving { opacity: 0; pointer-events: none; }
+@keyframes bs-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+@media (prefers-color-scheme: dark) {
+  .boot-splash {
+    --bs-bg: #181715;
+    --bs-grid: rgba(230, 223, 216, 0.065);
+    --bs-glow: rgba(232, 165, 143, 0.16);
+    --bs-tile-shadow: 0 calc(34 * var(--bs-u)) calc(72 * var(--bs-u)) calc(-18 * var(--bs-u)) rgba(0, 0, 0, 0.68),
+      0 calc(10 * var(--bs-u)) calc(24 * var(--bs-u)) calc(-6 * var(--bs-u)) rgba(0, 0, 0, 0.45);
+    --bs-title: #FAF9F5;
+    --bs-rule: linear-gradient(90deg, #E8A58F 0%, #CC785C 100%);
+    --bs-tagline: #D7CEC0;
+    --bs-accent: #E8A58F;
+    --bs-chip-bg: #24211E;
+    --bs-chip-border: #3A352F;
+    --bs-chip-text: #D7CEC0;
+    --bs-footer: #8A857A;
+    --bs-track: rgba(232, 165, 143, 0.16);
+  }
+}
+/* 큰 모니터(마우스 환경)에서는 원본 비율대로 키우면 지나치게 커지므로 상한을 둔다. */
+@media (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  .boot-splash { --bs-u: min(calc(max(100vw, 100vh) / 2732), 0.5px); }
+}
+.bs-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(2732 * var(--bs-u));
+  height: calc(2732 * var(--bs-u));
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bs-bg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bs-grid-line { stroke: var(--bs-grid); }
+.bs-glow-in { stop-color: var(--bs-glow); }
+.bs-glow-out { stop-color: var(--bs-bg); }
+.bs-safe {
+  position: relative;
+  width: calc(1020 * var(--bs-u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transform: translateY(calc(-24 * var(--bs-u)));
+}
+.bs-tile {
+  width: calc(292 * var(--bs-u));
+  height: calc(292 * var(--bs-u));
+  border-radius: calc(66 * var(--bs-u));
+  overflow: hidden;
+  box-shadow: var(--bs-tile-shadow);
+}
+.bs-tile svg { display: block; width: 100%; height: 100%; }
+.bs-title {
+  margin-top: calc(66 * var(--bs-u));
+  font-size: calc(92 * var(--bs-u));
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--bs-title);
+  white-space: nowrap;
+}
+.bs-rule {
+  width: calc(84 * var(--bs-u));
+  height: calc(6 * var(--bs-u));
+  border-radius: 999px;
+  background: var(--bs-rule);
+  margin: calc(40 * var(--bs-u)) 0 calc(38 * var(--bs-u));
+}
+.bs-tagline {
+  font-size: calc(46 * var(--bs-u));
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.5;
+  color: var(--bs-tagline);
+  white-space: nowrap;
+}
+.bs-accent { color: var(--bs-accent); font-weight: 700; }
+.bs-chips {
+  margin-top: calc(56 * var(--bs-u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(16 * var(--bs-u));
+  flex-wrap: nowrap;
+}
+.bs-chip {
+  padding: calc(15 * var(--bs-u)) calc(28 * var(--bs-u));
+  border-radius: 999px;
+  background: var(--bs-chip-bg);
+  border: calc(2 * var(--bs-u)) solid var(--bs-chip-border);
+  font-size: calc(30 * var(--bs-u));
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: normal;
+  color: var(--bs-chip-text);
+  white-space: nowrap;
+}
+.bs-footer {
+  margin-top: calc(74 * var(--bs-u));
+  font-size: calc(28 * var(--bs-u));
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: normal;
+  color: var(--bs-footer);
+  white-space: nowrap;
+}
+/* 진행 막대는 흐름 밖에 두어 위 요소들의 자리를 바꾸지 않는다(네이티브 그림과 정렬 유지). */
+.bs-progress {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 72 * var(--bs-u));
+  width: 92px;
+  height: 2.5px;
+  margin-left: -46px;
+  border-radius: 999px;
+  background: var(--bs-track);
+  overflow: hidden;
+}
+.bs-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: 999px;
+  background: var(--bs-accent);
+  animation: bs-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes bs-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-splash { transition: none; }
+  .bs-progress-bar { animation: none; width: 100%; opacity: 0.45; }
+}

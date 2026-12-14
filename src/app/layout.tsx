@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { NativeRuntime } from "@/components/native/NativeRuntime";
+import { BootSplash } from "@/components/native/BootSplash";
+import { bootSplashScript } from "@/lib/boot-splash";
 
 // 글꼴(Paperlogy)은 public/fonts 의 파일을 globals.css 의 @font-face 로 불러온다.
 // next/font/google 은 빌드 때 Google Fonts 에서 파일을 내려받는데, 이 과정이 실패하면
@@ -23,8 +25,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        {/* 첫 로딩 화면이 앱 시작 화면과 같은 글꼴로 바로 그려지도록 쓰는 굵기를 미리 받는다. */}
+        <link rel="preload" href="/fonts/Paperlogy-7Bold.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/Paperlogy-5Medium.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/Paperlogy-4Regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <script dangerouslySetInnerHTML={{ __html: bootSplashScript() }} />
+      </head>
       <body className="antialiased">
+        <BootSplash />
         <NativeRuntime />
         {children}
       </body>

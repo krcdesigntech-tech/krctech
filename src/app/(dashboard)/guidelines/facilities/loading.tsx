@@ -1,6 +1,6 @@
 export default function FacilitiesLoading() {
   return (
-    <div className="max-w-container mx-auto px-4 sm:px-6 py-6 space-y-4 animate-pulse">
+    <div data-route-loading="" className="max-w-container mx-auto px-4 sm:px-6 py-6 space-y-4 animate-pulse">
       <div className="h-7 w-32 rounded bg-gray-200" />
       <div className="flex gap-2 overflow-hidden">
         {[1, 2, 3, 4, 5].map((i) => (

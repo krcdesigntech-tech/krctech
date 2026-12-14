@@ -1,6 +1,6 @@
 export default function DashboardRouteLoading() {
   return (
-    <div className="animate-pulse">
+    <div data-route-loading="" className="animate-pulse">
       <div className="h-[61px] bg-white border-b border-gray-200 px-4 sm:px-6 flex items-center">
         <div className="h-5 w-36 rounded bg-gray-200" />
       </div>

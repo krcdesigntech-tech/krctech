@@ -19,13 +19,19 @@ public class MainActivity extends BridgeActivity {
     /** 페이지를 받은 뒤 화면이 그려졌다는 신호(window.__krcAppReady)를 기다리는 최대 시간. */
     private static final long READY_WAIT_MS = 5000L;
     private static final long POLL_MS = 150L;
-    private static final String READY_JS = "window.__krcAppReady === true";
+    /** 걷는 페이드 시간. 같은 디자인의 웹 로딩 화면이 덮고 있으면 짧게 넘긴다. */
+    private static final long FADE_MS = 300L;
+    private static final long FADE_OVERLAY_MS = 150L;
+    /** "overlay" = 웹 로딩 화면(BootSplash)이 같은 그림으로 덮고 있음, "ready" = 화면이 그려짐, "" = 아직. */
+    private static final String READY_JS =
+        "window.__krcAppReady === true ? (window.__krcBootOverlay === true ? 'overlay' : 'ready') : ''";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ImageView splash;
     private long shownAt;
     private boolean dismissing;
     private boolean polling;
+    private long fadeMs = FADE_MS;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,7 +45,7 @@ public class MainActivity extends BridgeActivity {
      * Android 12+ 기본 OS 스플래시는 중앙 아이콘만 표시하고 풀스크린 이미지를 무시한다.
      * iOS 와 같은 풀스크린 스플래시(@drawable/splash, 라이트·다크 자동 선택)를 띄우고,
      * 운영 사이트가 첫 화면을 그릴 때까지 유지한다(그 사이 흰 화면이 보이지 않게).
-     * 사이트의 NativeRuntime.tsx 가 화면을 그린 뒤 window.__krcAppReady = true 로 알려 준다.
+     * 사이트의 BootSplash.tsx 가 같은 디자인의 웹 로딩 화면을 그린 뒤 window.__krcAppReady = true 로 알려 준다.
      */
     private void showFullSplashOverlay() {
         ViewGroup root = findViewById(android.R.id.content);
@@ -78,7 +84,11 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         webView.evaluateJavascript(READY_JS, (result) -> {
-            if ("true".equals(result)) {
+            if ("\"overlay\"".equals(result)) {
+                // 웹 로딩 화면이 이어받았다 — 최소 표시 시간을 기다리지 않고 바로 넘긴다.
+                fadeMs = FADE_OVERLAY_MS;
+                dismissSplash(root);
+            } else if ("\"ready\"".equals(result)) {
                 dismissAfterMinimum(root);
             } else {
                 handler.postDelayed(() -> pollReady(webView, root, deadline), POLL_MS);
@@ -97,7 +107,7 @@ public class MainActivity extends BridgeActivity {
         final ImageView view = splash;
         view.animate()
             .alpha(0f)
-            .setDuration(300L)
+            .setDuration(fadeMs)
             .withEndAction(() -> {
                 root.removeView(view);
                 splash = null;

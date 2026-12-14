@@ -33,7 +33,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// Android MainActivity 와 같은 풀스크린 Splash 에셋(라이트·다크 자동)을 띄우고,
     /// 운영 사이트가 첫 화면을 그릴 때까지 유지한다(그 사이 흰 화면이 보이지 않게).
-    /// 사이트의 NativeRuntime.tsx 가 화면을 그린 뒤 window.__krcAppReady = true 로 알려 준다.
+    /// 사이트의 BootSplash.tsx 가 같은 디자인의 웹 로딩 화면을 그린 뒤 window.__krcAppReady = true 로 알려 준다.
     private func showFullSplashOverlay(in window: UIWindow) {
         guard let splashImage = UIImage(named: "Splash") else { return }
         let view = UIImageView(frame: window.bounds)
@@ -68,9 +68,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             dismissAfterMinimum()
             return
         }
-        webView.evaluateJavaScript("window.__krcAppReady === true") { [weak self, weak webView] result, _ in
+        let js = "window.__krcAppReady === true ? (window.__krcBootOverlay === true ? 'overlay' : 'ready') : ''"
+        webView.evaluateJavaScript(js) { [weak self, weak webView] result, _ in
             guard let self = self else { return }
-            if (result as? Bool) == true {
+            let state = result as? String ?? ""
+            if state == "overlay" {
+                // 웹 로딩 화면(BootSplash)이 같은 그림으로 이어받았다 — 최소 표시 시간 없이 바로 넘긴다.
+                self.dismissSplash(fade: 0.15)
+            } else if state == "ready" {
                 self.dismissAfterMinimum()
             } else if let webView = webView {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.pollReady(webView, deadline: deadline) }
@@ -85,12 +90,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    private func dismissSplash() {
+    private func dismissSplash(fade: TimeInterval = 0.3) {
         loadingObservation?.invalidate()
         loadingObservation = nil
         guard let view = splashView else { return }
         splashView = nil
-        UIView.animate(withDuration: 0.3, animations: {
+        UIView.animate(withDuration: fade, animations: {
             view.alpha = 0
         }, completion: { _ in
             view.removeFromSuperview()
