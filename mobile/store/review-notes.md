@@ -80,3 +80,10 @@ Unlisted 배포는 신청하지 않기로 함(2026-12-02 결정 — KRC 글로�
 - Android: 비공개 테스트(Alpha)에 5 (1.0.3) 업로드, 게시 개요에서 검토로 전송("검토 중인 변경사항"). AAB `~/Desktop/농공노트_스토어/nonggongnote-1.0.3-5.aab`.
 - iOS: 1.0.3 (5) 업로드(xcodebuild) → 버전 1.0.3 만들고 빌드 5 연결, 새로운 기능 문구 입력 → 심사 제출("심사 대기 중").
   출시 방식은 기존 설정 그대로 "자동으로 버전 출시"(통과하면 바로 출시, 모든 사용자에게 즉시).
+
+## 1.0.4 (빌드 6) — 2026-12-21, iPad 멀티태스킹 및 가로·세로 전 방향 지원
+
+- 바뀐 것:
+  - iOS 네이티브: `LaunchScreen.storyboard` 4면 Auto Layout 고정, `UIRequiresFullScreen = false`(iPad Split View · Slide Over · Stage Manager 지원), iPhone 3방향·iPad 4방향 회전 고정(`apply-native-config.mjs`), `SceneDelegate` 적응형 바탕색 및 스와이프 뒤로가기 지원.
+  - 웹 UI: iPad·데스크톱 접이식 사이드바(`DashboardShell` · `Sidebar`, `⌘\`), 전역 좌·우·하 safe-area 및 `100dvh` 반영, 기술사노트 `lg(1024px)` 2단 목차 분할, 실무요령·농공AI·3급TEST 가로 레이아웃 최적화.
+- iOS: 1.0.4 (6) 아카이브 및 업로드(`xcodebuild -exportArchive`) → 버전 1.0.4 생성·빌드 6 연결·새로운 기능 입력 → 심사 제출 완료("심사 대기 중", 자동으로 버전 출시 · 모든 사용자에게 즉시).
