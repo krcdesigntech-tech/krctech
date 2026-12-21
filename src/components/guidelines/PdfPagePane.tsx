@@ -113,7 +113,7 @@ export function PdfPagePane({ volumeId, pages, printOffset, startPage, volumePag
           <X size={16} />
         </button>
       </div>
-      <div ref={scroller} className="max-h-[70vh] lg:max-h-[calc(100vh-9rem)] overflow-y-auto p-3 space-y-3 bg-gray-100/60">
+      <div ref={scroller} className="max-h-[70dvh] lg:max-h-[calc(100dvh-9rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto p-3 space-y-3 bg-gray-100/60">
         {first > 1 && (
           <button
             type="button"

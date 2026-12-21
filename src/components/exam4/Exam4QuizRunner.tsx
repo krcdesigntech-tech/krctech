@@ -664,7 +664,7 @@ export function Exam4QuizRunner({
   const shouldShowExplanation = isGraded && (!hideExplanationFirst || revealedIds.has(current.id))
 
   return (
-    <div className="max-w-[800px] mx-auto px-3 sm:px-5 pt-2.5 pb-6 space-y-2.5">
+    <div className="max-w-[920px] mx-auto px-3 sm:px-5 pt-2.5 pb-6 space-y-2.5">
       {/* 1. 컴팩트 상단 1줄 헤더 + 슬림 진도바 */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
@@ -768,7 +768,7 @@ export function Exam4QuizRunner({
               <X size={14} />
             </button>
           </div>
-          <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 max-h-44 overflow-y-auto">
+          <div className="grid grid-cols-8 sm:grid-cols-10 lg:grid-cols-12 gap-1 max-h-44 overflow-y-auto">
             {questions.map((q, idx) => {
               const att = attempts[q.id]
               const mockP = mockChoices[q.id]
@@ -1134,7 +1134,7 @@ export function Exam4QuizRunner({
       </div>
 
       {/* 3. 하단 고정 엄지 액션 바 (스크롤 없이 확신도·채점·다음·미풀이 점프 즉시 조작) */}
-      <div className="sticky bottom-[calc(58px+env(safe-area-inset-bottom))] md:bottom-2 z-20 rounded-card border border-gray-200 bg-white/95 backdrop-blur px-2.5 py-2 shadow-card-hover">
+      <div className="sticky bottom-[calc(58px+env(safe-area-inset-bottom))] md:bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 rounded-card border border-gray-200 bg-white/95 backdrop-blur px-2.5 py-2 shadow-card-hover">
         <div className="flex items-center justify-between gap-2">
           {/* 이전 */}
           <button

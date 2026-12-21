@@ -104,7 +104,7 @@ export function HistoryDrawer({ open, onClose, onSelect, activeId }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label="내 질문 기록"
-        className={`absolute inset-y-0 left-0 w-[88%] max-w-[380px] bg-white border-r border-gray-200 shadow-modal flex flex-col transition-transform duration-200 ease-out ${
+        className={`absolute inset-y-0 left-0 w-[88%] max-w-[380px] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-white border-r border-gray-200 shadow-modal flex flex-col transition-transform duration-200 ease-out ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

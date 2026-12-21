@@ -1,8 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { getCurrentUser, getCurrentProfile } from '@/lib/supabase/auth'
-import { Sidebar } from '@/components/layout/Sidebar'
-import { MobileNav } from '@/components/layout/MobileNav'
+import { DashboardShell } from '@/components/layout/DashboardShell'
 import { PageViewTracker } from '@/components/PageViewTracker'
 import { UserProvider } from '@/components/layout/UserBadge'
 
@@ -22,14 +21,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   return (
-    <div className="min-h-screen bg-surface-soft">
+    <DashboardShell role={role}>
       <PageViewTracker />
-      <Sidebar role={role} />
-      <div className="md:pl-sidebar pb-20 md:pb-0 print:pl-0 print:pb-0">
-        <UserProvider value={{ signedIn: !!user, verified, companyId }}>{children}</UserProvider>
-      </div>
-      <MobileNav />
+      <UserProvider value={{ signedIn: !!user, verified, companyId }}>{children}</UserProvider>
       <style>{`@media print { aside, nav[aria-label="주 메뉴"] { display: none !important; } }`}</style>
-    </div>
+    </DashboardShell>
   )
 }

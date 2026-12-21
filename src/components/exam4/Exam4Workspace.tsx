@@ -474,7 +474,7 @@ export function Exam4Workspace({
   const visibleSessions = showAllSessions ? sessions.slice(0, 10) : sessions.slice(0, 3)
 
   return (
-    <div className="max-w-[960px] mx-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3">
+    <div className="max-w-[1080px] mx-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3">
       {/* 1. 상단 1줄 컨트롤 바: 연도 + 검색 + 학습법 */}
       <div className="flex items-center justify-between gap-2">
         <div className="inline-flex items-center p-0.5 rounded-btn bg-white border border-gray-200 shrink-0">

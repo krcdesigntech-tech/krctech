@@ -98,9 +98,9 @@ export default async function SectionPage({
   return (
     <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
       <RecordRecent id={section.id} label={`${section.volume_id}편 ${section.num} ${section.title}`} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[230px_minmax(0,1fr)_380px]">
+      <div className="grid gap-5 xl:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[220px_minmax(0,1fr)_360px] 2xl:grid-cols-[240px_minmax(0,1fr)_400px]">
         <aside className="hidden xl:block">
-          <div className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto pr-1">{tocNav}</div>
+          <div className="sticky top-4 max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto pr-1">{tocNav}</div>
         </aside>
 
         <article className="min-w-0">

@@ -31,6 +31,16 @@ if (existsSync(plistPath)) {
   // 표준 암호화(HTTPS)만 쓴다 — 올릴 때마다 묻는 수출 규정 질문을 건너뛴다.
   setKey('ITSAppUsesNonExemptEncryption', '<false/>');
   setKey('CFBundleDevelopmentRegion', '<string>ko</string>');
+  // iPhone 가로·세로 및 iPad 전 방향 + Split View / Slide Over / Stage Manager 멀티태스킹 지원
+  setKey('UIRequiresFullScreen', '<false/>');
+  setKey(
+    'UISupportedInterfaceOrientations',
+    `<array>\n\t\t<string>UIInterfaceOrientationPortrait</string>\n\t\t<string>UIInterfaceOrientationLandscapeLeft</string>\n\t\t<string>UIInterfaceOrientationLandscapeRight</string>\n\t</array>`
+  );
+  setKey(
+    'UISupportedInterfaceOrientations~ipad',
+    `<array>\n\t\t<string>UIInterfaceOrientationPortrait</string>\n\t\t<string>UIInterfaceOrientationPortraitUpsideDown</string>\n\t\t<string>UIInterfaceOrientationLandscapeLeft</string>\n\t\t<string>UIInterfaceOrientationLandscapeRight</string>\n\t</array>`
+  );
   writeFileSync(plistPath, plist);
   console.log('iOS Info.plist 설정 완료');
 }

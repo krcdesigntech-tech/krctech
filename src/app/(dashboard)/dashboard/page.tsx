@@ -88,7 +88,7 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
   return (
     <div>
       <Header title="농공AI" rightLabel="한국농어촌공사 기후대응처" subtitle="기술박사의 농공노트" />
-      <div className="max-w-[880px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      <div className="max-w-[960px] mx-auto px-4 sm:px-6 py-7 sm:py-9">
         <AskPanel
           key={`${searchParams?.q ?? ''}|${searchParams?.h ?? ''}`}
           sharedCount={shared.count ?? 0}
@@ -114,7 +114,7 @@ export default async function AskHomePage({ searchParams }: { searchParams?: { q
                     {CATEGORY_LABEL[cat]}
                     <Badge>{list.length}</Badge>
                   </h3>
-                  <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {list.map((t) => (
                       <li key={t.id}>
                         <Link

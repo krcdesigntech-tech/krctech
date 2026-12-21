@@ -46,12 +46,14 @@
 /* 앱(웹뷰)은 화면을 노치·상태바 밑까지 쓴다(viewport-fit=cover). 위쪽 안전 영역만큼 내려서 시작한다.
    일반 브라우저에서는 이 값이 0 이라 달라지는 것이 없다. */
 body {
+  min-height: 100dvh;
   padding-top: env(safe-area-inset-top);
   font-family: 'Paperlogy', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 400;
   letter-spacing: -0.01em;
   background-color: #faf9f5;
   color: #141413;
+  -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -468,6 +470,10 @@ html[data-boot-splash="off"] .boot-splash { display: none; }
 /* 큰 모니터(마우스 환경)에서는 원본 비율대로 키우면 지나치게 커지므로 상한을 둔다. */
 @media (hover: hover) and (pointer: fine) and (min-width: 1100px) {
   .boot-splash { --bs-u: min(calc(max(100vw, 100vh) / 2732), 0.5px); }
+}
+/* 세로가 짧은 가로 화면(iPhone 가로·iPad 분할 화면)에서 글자·진행 막대가 잘리지 않게 상한을 둔다. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .boot-splash { --bs-u: min(calc(max(100vw, 100vh) / 2732), calc(100dvh / 1420)); }
 }
 .bs-canvas {
   position: absolute;

@@ -9,9 +9,21 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = CAPBridgeViewController()
+        // 회전·iPad Split View / Stage Manager 크기 변경 시 흰/검은 깜빡임을 막기 위해 브랜드 바탕색을 맞춘다.
+        window.backgroundColor = UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0x18 / 255.0, green: 0x17 / 255.0, blue: 0x15 / 255.0, alpha: 1)
+                : UIColor(red: 0xFA / 255.0, green: 0xF9 / 255.0, blue: 0xF5 / 255.0, alpha: 1)
+        }
+        let vc = CAPBridgeViewController()
+        window.rootViewController = vc
         window.makeKeyAndVisible()
         self.window = window
+
+        // iPad·iPhone 가로/세로에서 가장자리 스와이프로 뒤로 가기 지원
+        if let webView = vc.webView {
+            webView.allowsBackForwardNavigationGestures = true
+        }
 
         showFullSplashOverlay(in: window)
 
@@ -36,13 +48,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// 사이트의 BootSplash.tsx 가 같은 디자인의 웹 로딩 화면을 그린 뒤 window.__krcAppReady = true 로 알려 준다.
     private func showFullSplashOverlay(in window: UIWindow) {
         guard let splashImage = UIImage(named: "Splash") else { return }
-        let view = UIImageView(frame: window.bounds)
-        view.image = splashImage
+        let view = UIImageView(image: splashImage)
+        view.translatesAutoresizingMaskIntoConstraints = false
         view.contentMode = .scaleAspectFill
         view.clipsToBounds = true
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.isUserInteractionEnabled = true // 로딩 중 터치 차단
         window.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: window.topAnchor),
+            view.bottomAnchor.constraint(equalTo: window.bottomAnchor),
+            view.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: window.trailingAnchor),
+        ])
         splashView = view
         splashShownAt = Date()
 

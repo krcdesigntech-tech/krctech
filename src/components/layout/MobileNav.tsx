@@ -49,7 +49,7 @@ export function MobileNav() {
   return (
     <nav
       aria-label="주 메뉴"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 flex pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 flex pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
       {NAV_ITEMS.map(({ href, label, icon: Icon, match }) => {
         const isActive = pendingHref ? pendingHref === href : match(pathname)

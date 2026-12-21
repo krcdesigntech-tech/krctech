@@ -565,7 +565,7 @@ export function AskPanel({
           ))}
 
           {/* 입력창 — 대화 아래에 붙어 있고 스크롤해도 화면 아래에 남는다 */}
-          <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4 z-20 -mx-1 px-1 pt-3 pb-1 bg-gradient-to-t from-surface-soft via-surface-soft/95 to-transparent">
+          <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 -mx-1 px-1 pt-3 pb-1 bg-gradient-to-t from-surface-soft via-surface-soft/95 to-transparent">
             {composer}
             {remaining === 0 && (
               <p className="mt-1.5 px-1 text-[13px] font-medium text-status-error-ink">

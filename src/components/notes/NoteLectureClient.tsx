@@ -475,11 +475,11 @@ export function NoteLectureClient({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {/* 장 목차 드로어 버튼 (xl 미만) */}
+            {/* 장 목차 드로어 버튼 (lg 미만 — iPad 가로 이상에서는 왼쪽에 상시 표시) */}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="xl:hidden inline-flex items-center gap-1 h-8 px-2.5 rounded-btn border border-gray-200 bg-white text-xs font-medium text-gray-700 hover:border-primary-600 hover:text-primary-700"
+              className="lg:hidden inline-flex items-center gap-1 h-8 px-2.5 rounded-btn border border-gray-200 bg-white text-xs font-medium text-gray-700 hover:border-primary-600 hover:text-primary-700"
               aria-label="이 장 목차 및 장 이동 열기"
             >
               <List size={14} aria-hidden="true" />
@@ -536,15 +536,15 @@ export function NoteLectureClient({
         </div>
       </div>
 
-      {/* ── 본문 영역 (PC xl: 좌측 장 목차 사이드바 + 우측 본문) ── */}
-      <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-5 sm:py-7 xl:grid xl:grid-cols-[260px_minmax(0,1fr)] xl:gap-6">
-        <aside className="hidden xl:block">
-          <div className="sticky top-16 max-h-[calc(100vh-5.5rem)] flex flex-col rounded-card border border-gray-200 bg-white p-3.5">
+      {/* ── 본문 영역 (iPad 가로 lg 이상: 좌측 장 목차 사이드바 + 우측 본문) ── */}
+      <div className="max-w-[1220px] mx-auto px-4 sm:px-6 py-5 sm:py-7 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)] lg:gap-5 xl:gap-6">
+        <aside className="hidden lg:block">
+          <div className="sticky top-16 max-h-[calc(100dvh-5.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex flex-col rounded-card border border-gray-200 bg-white p-3.5">
             {chapterTocPanel}
           </div>
         </aside>
 
-        <article className="min-w-0 max-w-[820px] mx-auto xl:mx-0 w-full">
+        <article className="min-w-0 max-w-[860px] mx-auto lg:mx-0 w-full">
           <div className="rounded-card border border-gray-200 bg-white">
             <header className="px-5 sm:px-7 pt-5 sm:pt-6 pb-5 border-b border-gray-200">
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -753,7 +753,7 @@ export function NoteLectureClient({
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="맨 위로 이동"
-          className="fixed right-4 bottom-20 md:bottom-6 z-20 w-10 h-10 rounded-full border border-gray-300 bg-white/95 shadow-md flex items-center justify-center text-gray-700 hover:border-primary-600 hover:text-primary-700 transition-colors"
+          className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-20 w-10 h-10 rounded-full border border-gray-300 bg-white/95 shadow-md flex items-center justify-center text-gray-700 hover:border-primary-600 hover:text-primary-700 transition-colors"
         >
           <ArrowUp size={18} aria-hidden="true" />
         </button>
@@ -761,9 +761,9 @@ export function NoteLectureClient({
 
       {/* ── 모바일/태블릿 장 목차 슬라이드 드로어 ── */}
       {drawerOpen && (
-        <div className="xl:hidden fixed inset-0 z-40 flex" role="dialog" aria-modal="true" aria-label="장 목차">
+        <div className="lg:hidden fixed inset-0 z-40 flex" role="dialog" aria-modal="true" aria-label="장 목차">
           <div className="fixed inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
-          <div className="relative ml-auto w-[84vw] max-w-[340px] h-full bg-white shadow-xl flex flex-col p-4 pb-6">
+          <div className="relative ml-auto w-[84vw] max-w-[340px] h-full bg-white shadow-xl flex flex-col p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pr-[max(1rem,env(safe-area-inset-right))]">
             <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-gray-200">
               <div className="min-w-0">
                 <p className="text-xs text-gray-500">{bookShortTitle}</p>
