@@ -11,7 +11,7 @@
  *   CLAUDE_EFFORT                low | medium | high | xhigh | max (기본 medium)
  *
  * 모델은 두 단계로 고정한다(환경 변수로 바꾸지 않는다).
- *   smart  claude-sonnet-5-5  기본값. 여러 근거를 엮는 답변·판단·계산
+ *   smart  claude-sonnet-5-6  기본값. 여러 근거를 엮는 답변·판단·계산
  *   fast   claude-haiku-5-5   단순 조회(시설 제원 하나, 용어 뜻 하나)와 검색 계획 JSON
  * 호출부가 tier 를 넘기지 않으면 smart 를 쓴다.
  */
@@ -20,7 +20,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { LlmMessage } from './openrouter'
 
 /** 기본(복잡한 질문) 모델 */
-export const CLAUDE_MODEL = 'claude-sonnet-5-5'
+export const CLAUDE_MODEL = 'claude-sonnet-5-6'
 /** 단순 질문·검색 계획용 모델 */
 export const CLAUDE_FAST_MODEL = 'claude-haiku-5-5'
 
@@ -70,15 +70,20 @@ function toClaude(messages: LlmMessage[]): {
     .map((m) => ({ role: m.role, content: m.content }))
   // 첫 메시지는 user 여야 한다.
   while (rest.length && rest[0].role !== 'user') rest.shift()
+  // 마지막이 assistant 면 미리 채우기(prefill)로 처리돼 Sonnet 5.6 에서 400 이 난다.
+  while (rest.length && rest[rest.length - 1].role === 'assistant') rest.pop()
   if (!rest.length) rest.push({ role: 'user', content: '위 지시에 따라 답하라.' })
   return { system: system || undefined, messages: rest }
 }
 
 /**
  * 공통 요청 파라미터.
- * - thinking 은 Sonnet 5.5 에서 기본 adaptive 이고, 깊이는 effort 로 조절한다.
+ * - thinking 은 보내지 않는다(Sonnet 5.6 은 adaptive 만 허용, disabled·between_tools·budget_tokens 는 400).
+ *   깊이는 effort 로만 조절한다. Sonnet 5.6 기본 effort 는 medium 이라 호출부마다 명시한다.
+ * - temperature·top_p·top_k, 강제 tool_choice, assistant prefill 은 400 이므로 보내지 않는다.
  * - thinking 토큰도 max_tokens 에 포함되므로 호출부 값(기본 1024)보다 넉넉히 잡는다.
- * - Sonnet 은 안전 분류기 거절 시 서버 측 fallback 모델로 자동 재시도(fallbacks: "default").
+ * - Sonnet 은 안전 분류기 거절 시 서버 측 fallback 모델로 자동 재시도(fallbacks: "default",
+ *   분류에 따라 claude-sonnet-5-5 또는 claude-sonnet-5 로 넘어간다).
  *   Haiku 5.5 는 서버 측 fallback 이 없어 보내지 않는다(거절되면 호출부가 오류로 처리).
  */
 function params(messages: LlmMessage[], maxTokens: number, defaultEffort: Effort, tier: ClaudeTier) {
