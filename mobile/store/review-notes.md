@@ -87,3 +87,10 @@ Unlisted 배포는 신청하지 않기로 함(2026-12-02 결정 — KRC 글로�
   - iOS 네이티브: `LaunchScreen.storyboard` 4면 Auto Layout 고정, `UIRequiresFullScreen = false`(iPad Split View · Slide Over · Stage Manager 지원), iPhone 3방향·iPad 4방향 회전 고정(`apply-native-config.mjs`), `SceneDelegate` 적응형 바탕색 및 스와이프 뒤로가기 지원.
   - 웹 UI: iPad·데스크톱 접이식 사이드바(`DashboardShell` · `Sidebar`, `⌘\`), 전역 좌·우·하 safe-area 및 `100dvh` 반영, 기술사노트 `lg(1024px)` 2단 목차 분할, 실무요령·농공AI·3급TEST 가로 레이아웃 최적화.
 - iOS: 1.0.4 (6) 아카이브 및 업로드(`xcodebuild -exportArchive`) → 버전 1.0.4 생성·빌드 6 연결·새로운 기능 입력 → 심사 제출 완료("심사 대기 중", 자동으로 버전 출시 · 모든 사용자에게 즉시).
+- Android: 2027-01-01 에 iPhone 과 버전 번호를 맞춰 1.0.4 (versionCode 6)을 올렸다. 그때까지 Play 는 내부 테스트 1 (1.0.0), 비공개 테스트 5 (1.0.3)이었다.
+  - 바뀐 것은 `android/app/build.gradle` 의 버전 번호뿐이다(1.0.4 의 네이티브 변경은 iOS 쪽이고, 웹 화면은 앱이 사이트를 띄우므로 이미 반영돼 있다).
+  - 빌드: `npm run sync` → `./gradlew bundleRelease assembleRelease`. 앞 번들과 같은 업로드 키로 서명됐고(인증서 지문 같음), 패키지 `kr.or.ekr.krctech`, 최소 SDK 24, 타겟 36, 권한은 앞 버전과 같다. 기기에서 돌려 보지는 않았다. AAB `~/Desktop/농공노트_스토어/nonggongnote-1.0.4-6.aab`.
+  - 내부 테스트: 17:11 에 6 (1.0.4) 출시("내부 테스터에게 제공됨"). 경고는 가독화 파일 없음 하나뿐이다.
+  - 비공개 테스트(Alpha): 같은 번들을 라이브러리에서 넣어 17:13 에 게시 개요에서 검토로 보냈다(변경사항 1개, 출시율 100%). 통과할 때까지 테스터에게는 5 (1.0.3)이 보인다.
+  - 출시 노트(두 트랙 같음): "iPhone 앱과 버전 번호를 맞췄습니다(1.0.4). 화면과 기능은 앞 버전과 같습니다."
+  - 건드리지 않은 것: 프로덕션 트랙, 스토어 등록정보, 테스터 목록, 국가, iOS.
